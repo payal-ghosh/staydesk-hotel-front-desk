@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Housekeeping{% endblock %}
+{% block main %}
+<h1>Housekeeping</h1>
+<div class="scroll"><table><thead><tr><th>Room</th><th>State</th><th>Guest leaves</th><th></th></tr></thead>
+<tbody>{% for r in rooms %}<tr><td>{{ r.number }}</td><td>{{ r.cleaning_state|words }}</td><td>{{ r.departure or 'Empty' }}</td>
+<td>{% if r.cleaning_state == 'dirty' and actor.role != 'auditor' %}<form method="post" action="/rooms/{{ r.id }}/clean">{% include "csrf.html" %}<button>Mark {{ r.number }} clean</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

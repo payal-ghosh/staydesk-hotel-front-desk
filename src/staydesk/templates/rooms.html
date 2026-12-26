@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Rooms{% endblock %}
+{% block main %}
+<h1>Rooms</h1>
+{% for r in rooms + [none] %}
+{% if not r %}<h2>Add a room</h2>{% endif %}
+<form method="post" action="/rooms" class="row">{% include "csrf.html" %}
+  {% if r %}<input type="hidden" name="room_id" value="{{ r.id }}">{% endif %}
+  <label>Number <input name="number" size="5" maxlength="10" value="{{ r.number if r }}" required></label>
+  <label>Type <input name="type" size="12" maxlength="40" value="{{ r.type if r }}" required></label>
+  <label>Holds <input name="capacity" type="number" min="1" value="{{ r.capacity if r }}" required></label>
+  <label>Rate, ₹ <input name="rate" inputmode="decimal" size="8" value="{{ (r.rate_paise|rupees).replace(',', '') if r }}" required></label>
+  <label class="check"><input type="checkbox" name="active" value="yes"{% if not r or r.active %} checked{% endif %}> In use</label>
+  <button>{{ 'Save ' ~ r.number if r else 'Add room' }}</button></form>
+{% endfor %}
+<h2>Out of service</h2>
+{% if blocks %}<div class="scroll"><table><thead><tr><th>Room</th><th>Dates</th><th></th></tr></thead><tbody>
+{% for b in blocks %}<tr><td>{{ b.number }}</td><td>{{ b.start }} to {{ b.end }}</td>
+<td><form method="post" action="/blocks/{{ b.id }}/release">{% include "csrf.html" %}<button class="plain">Release {{ b.number }}</button></form></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="quiet">No room is blocked.</p>{% endif %}
+<form method="post" action="/blocks" class="row">{% include "csrf.html" %}
+  <label>Room <select name="room_id">{% for r in rooms %}<option value="{{ r.id }}">{{ r.number }}</option>{% endfor %}</select></label>
+  <label>From <input type="date" name="start" required></label>
+  <label>Back in use <input type="date" name="end" required></label>
+  <label>Reason <input name="reason" maxlength="200" required></label><button>Block room</button></form>
+{% endblock %}

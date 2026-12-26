@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Confirm new price{% endblock %}
+{% block main %}
+<h1>Confirm the new price</h1>
+<p>{{ form.arrival }} to {{ form.departure }}. The total changes from ₹{{ old_total|rupees }} to <strong>₹{{ total|rupees }}</strong>, using the room's current rate. Nothing has been saved yet.</p>
+<form method="post" action="/bookings/{{ booking.id }}/amend" class="row">{% include "csrf.html" %}
+  {% for name in ('version', 'room_id', 'arrival', 'departure') %}<input type="hidden" name="{{ name }}" value="{{ form[name] }}">{% endfor %}
+  <input type="hidden" name="confirmed_total" value="{{ total }}">
+  <button>Save change</button> <a href="/bookings/{{ booking.id }}">Keep the booking as it was</a></form>
+{% endblock %}

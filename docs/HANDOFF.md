@@ -1,0 +1,11 @@
+# Handoff
+
+**What it is:** a single-hotel front desk demo. Python, FastAPI, Jinja, SQLite. Nothing is deployed.
+
+**Layout:** `run.py` (commands), `src/staydesk/` with `service.py` (all booking rules), `web.py` (pages and forms), `auth.py`, `db.py`, `cli.py` (demo data, server), `migrations/`, `templates/`.
+
+**Run and test:** see the README. Local data and `events.log` are in `var/`.
+
+**Where to change things:** a rule belongs in `service.py`, where every write checks the role, opens one transaction and adds a history event. A schema change is a new migration. [DESIGN.md](DESIGN.md) explains the choices.
+
+**Done:** H01 to H10 on SQLite. **Open:** the list at the end of [REQUIREMENTS.md](REQUIREMENTS.md).

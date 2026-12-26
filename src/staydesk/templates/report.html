@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Report{% endblock %}
+{% block main %}
+<h1>Report</h1>
+<form class="row"><label>From <input type="date" name="start" value="{{ figures.start }}" required></label>
+<label>Up to, not including <input type="date" name="end" value="{{ figures.end }}" required></label><button>Show</button></form>
+<div class="scroll"><table>
+<tbody>
+<tr><th>Occupancy</th><td class="num">{{ figures.occupancy }}</td><td>Occupied nights out of sellable nights</td></tr>
+<tr><th>Occupied room-nights</th><td class="num">{{ figures.occupied }}</td><td>Completed nights of guests who checked in</td></tr>
+<tr><th>Sellable room-nights</th><td class="num">{{ figures.sellable }}</td><td>Rooms in use, less nights out of service</td></tr>
+<tr><th>Room charges earned</th><td class="num">₹{{ figures.earned_paise|rupees }}</td><td>Booked rate for each completed night</td></tr>
+<tr><th>Net mock receipts</th><td class="num">₹{{ figures.received_paise|rupees }}</td><td>Receipts less reversals, by the date recorded</td></tr>
+</tbody></table></div>
+{% if figures.completed_through < figures.end %}<p>Room figures stop before {{ figures.completed_through }}, because later nights are not over.</p>{% endif %}
+{% endblock %}

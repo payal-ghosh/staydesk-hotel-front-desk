@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Booking {{ booking.id }}{% endblock %}
+{% block main %}
+{% set staff = actor.role in ('reception', 'manager') %}
+{% set open = booking.state in ('confirmed', 'checked_in') %}
+<h1>Booking {{ booking.id }}</h1>
+<dl>
+  <div><dt>Status</dt><dd>{{ booking.state|words }}</dd></div>
+  <div><dt>Guest</dt><dd>{{ booking.display_name }}{% if booking.contact %}, {{ booking.contact }}{% endif %}</dd></div>
+  <div><dt>Room</dt><dd>{{ booking.number }}, {{ booking.cleaning_state }}</dd></div>
+  <div><dt>Stay</dt><dd>{{ booking.arrival }} to {{ booking.departure }}, {{ booking.party_size }} guest{{ 's' if booking.party_size != 1 }}</dd></div>
+</dl>
+
+{% if staff and open %}
+<div class="row">
+  {% if booking.state == 'confirmed' and booking.arrival == day %}
+  <form method="post" action="/bookings/{{ booking.id }}/check-in">{% include "csrf.html" %}<button>Check in</button></form>
+  {% elif booking.state == 'confirmed' and booking.arrival < day %}
+  <form method="post" action="/bookings/{{ booking.id }}/no-show">{% include "csrf.html" %}<button>Mark as no-show</button></form>
+  {% elif booking.state == 'checked_in' and booking.departure == day %}
+  <form method="post" action="/bookings/{{ booking.id }}/check-out">{% include "csrf.html" %}<button>Check out</button></form>
+  {% elif booking.state == 'checked_in' and booking.departure < day %}
+    {% if actor.role == 'manager' %}
+    <form method="post" action="/bookings/{{ booking.id }}/late-check-out" class="row">{% include "csrf.html" %}
+      <label>Reason for late checkout <input name="reason" maxlength="200" required></label><button>Record late checkout</button></form>
+    {% else %}<p class="alert">This departure is overdue. Ask a manager to record a late checkout.</p>{% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
+<h2>Folio</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Date</th><th>Entry</th><th>Amount</th></tr></thead>
+  <tbody>
+    <tr><td>{{ booking.arrival }}</td><td>Room, {{ folio.nights }} × ₹{{ booking.rate_paise|rupees }}</td><td class="num">₹{{ folio.charge|rupees }}</td></tr>
+    {% for e in entries %}<tr>
+      <td>{{ e.business_date }}</td>
+      <td>{% if e.type == 'receipt' %}Mock receipt {{ e.id }}{% if e.reversed %} (reversed){% endif %}{% else %}Reversal of {{ e.reversal_of }}{% endif %}</td>
+      <td class="num">{{ '−' if e.type == 'receipt' }}₹{{ e.amount_paise|rupees }}</td>
+    </tr>{% endfor %}
+  </tbody>
+  <tfoot><tr><th colspan="2">Balance</th><th class="num">₹{{ folio.balance|rupees }}</th></tr></tfoot>
+</table></div>
+{% if staff and open and folio.balance %}
+<form method="post" action="/bookings/{{ booking.id }}/receipt" class="row">{% include "csrf.html" %}
+  <input type="hidden" name="request_key" value="{{ request_key }}">
+  <label>Mock receipt, ₹ <input name="amount" inputmode="decimal" required></label><button>Add receipt</button></form>
+{% endif %}
+{% if actor.role == 'manager' and open %}{% for e in entries if e.type == 'receipt' and not e.reversed %}
+<form method="post" action="/receipts/{{ e.id }}/reverse" class="row">{% include "csrf.html" %}
+  <label>Reason to reverse receipt {{ e.id }} <input name="reason" maxlength="200" required></label><button class="plain">Reverse ₹{{ e.amount_paise|rupees }}</button></form>
+{% endfor %}{% endif %}
+
+{% if staff and booking.state == 'confirmed' %}
+<h2>Change or cancel</h2>
+<form method="post" action="/bookings/{{ booking.id }}/amend" class="row">{% include "csrf.html" %}
+  <input type="hidden" name="version" value="{{ booking.version }}">
+  <label>Room <select name="room_id">{% for r in rooms %}<option value="{{ r.id }}"{% if r.id == booking.room_id %} selected{% endif %}>{{ r.number }}, {{ r.type }}</option>{% endfor %}</select></label>
+  <label>Arrival <input type="date" name="arrival" value="{{ booking.arrival }}" required></label>
+  <label>Departure <input type="date" name="departure" value="{{ booking.departure }}" required></label>
+  <button>Check new price</button></form>
+<form method="post" action="/bookings/{{ booking.id }}/cancel" class="row">{% include "csrf.html" %}
+  <label>Reason for cancelling <input name="reason" maxlength="200" required></label><button class="danger">Cancel booking</button></form>
+{% endif %}
+
+<h2>Timeline</h2>
+<ol class="timeline">{% for e in events %}
+  <li><time datetime="{{ e.at }}">{{ e.at|utc }}</time> {{ e.action|words }} by {{ e.actor }}{% if e.reason %}. Reason: {{ e.reason }}{% endif %}</li>{% endfor %}
+</ol>
+{% endblock %}

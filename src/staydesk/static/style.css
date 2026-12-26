@@ -1,0 +1,35 @@
+:root { --ink: #1c2420; --quiet: #55615b; --line: #cdd5d0; --accent: #14532d; --warn: #8a2c0d; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: #fff; }
+header { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
+nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; flex: 1; }
+nav a { padding: .25rem 0; }
+main, footer { max-width: 66rem; margin: 0 auto; padding: 1rem; }
+footer, .quiet { color: var(--quiet); }
+h1 { font-size: 1.6rem; margin: .5rem 0 1rem; }
+h2 { font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
+.skip { position: absolute; left: -99rem; }
+.skip:focus { left: 1rem; top: .5rem; background: #fff; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: .75rem 0; }
+.stack { display: grid; gap: .75rem; max-width: 22rem; }
+label { display: grid; gap: .2rem; font-size: .9rem; }
+.check { display: flex; align-items: center; min-height: 2.6rem; }
+input, select, button { font: inherit; min-height: 2.6rem; padding: .35rem .6rem; border: 1px solid #7a867f; border-radius: 4px; max-width: 100%; }
+input[type=checkbox] { min-height: 0; width: 1.2rem; height: 1.2rem; }
+input[type=number] { width: 6rem; }
+button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
+.plain { background: #fff; color: var(--accent); }
+.danger { background: #fff; color: var(--warn); border-color: var(--warn); }
+.alert { border-left: 4px solid var(--warn); background: #fdf3ee; padding: .6rem .9rem; }
+.tag { color: var(--warn); font-size: .85rem; white-space: nowrap; }
+dl div { display: flex; gap: 1rem; padding: .25rem 0; }
+dt { flex: 0 0 4rem; color: var(--quiet); }
+dd { margin: 0; }
+.timeline { padding-left: 1.25rem; }
+.timeline time { color: var(--quiet); font-variant-numeric: tabular-nums; }

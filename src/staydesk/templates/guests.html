@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Guests{% endblock %}
+{% block main %}
+<h1>Guests</h1>
+{% if actor.role != 'auditor' %}
+<form class="row"><label>Name contains <input name="q" value="{{ q }}"></label><button>Find</button></form>
+{% endif %}
+{% if guests %}<div class="scroll"><table><thead><tr><th>Name</th><th>Contact</th></tr></thead>
+  <tbody>{% for g in guests %}<tr><td>{{ g.display_name }}</td><td>{{ g.contact or 'None' }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p>No guest matches. Check the spelling or add them below.</p>{% endif %}
+{% if actor.role != 'auditor' %}
+<h2>Add a guest</h2>
+<p>Use made-up details only.</p>
+<form method="post" action="/guests" class="row">{% include "csrf.html" %}
+  <label>Name <input name="name" maxlength="80" required></label>
+  <label>Contact (optional) <input name="contact" type="email" placeholder="name@example.com"></label>
+  <button>Add guest</button></form>
+{% endif %}
+{% endblock %}

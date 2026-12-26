@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}New booking{% endblock %}
+{% block main %}
+<h1>Find a room</h1>
+<form class="row" action="/search">
+  <label>Arrival <input type="date" name="arrival" value="{{ query.arrival }}" required></label>
+  <label>Departure <input type="date" name="departure" value="{{ query.departure }}" required></label>
+  <label>Guests <input type="number" name="party" min="1" value="{{ query.party }}" required></label>
+  <button>Search</button>
+</form>
+{% if rooms %}
+<h2>Free rooms</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Room</th><th>Type</th><th>Holds</th><th>Per night</th><th>Total</th><th></th></tr></thead>
+  <tbody>{% for r in rooms %}<tr>
+    <td>{{ r.number }}{% if r.cleaning_state == 'dirty' %} <span class="tag">Needs cleaning</span>{% endif %}
+      {% if r.id in overdue %} <span class="tag">Previous guest overdue</span>{% endif %}</td>
+    <td>{{ r.type }}</td><td>{{ r.capacity }}</td><td class="num">₹{{ r.rate_paise|rupees }}</td>
+    <td class="num">₹{{ r.total_paise|rupees }}</td>
+    <td><a href="/book?room={{ r.id }}&amp;arrival={{ query.arrival }}&amp;departure={{ query.departure }}&amp;party={{ query.party }}">Choose {{ r.number }}</a></td>
+  </tr>{% endfor %}</tbody></table></div>
+{% elif rooms is not none %}<p>No room is free for these dates and this many guests. Try other dates or a smaller party.</p>{% endif %}
+{% endblock %}

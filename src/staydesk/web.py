@@ -1,0 +1,341 @@
+"""HTTP layer: sessions, forms and pages. The rules live in service.py."""
+import csv
+import hmac
+import io
+import json
+import logging
+import sqlite3
+import uuid
+from datetime import timedelta
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from . import auth, service
+from .db import connect, database_path, utc_now
+from .service import Actor, Conflict, Forbidden, Invalid, NotFound, PriceUnconfirmed
+
+HERE = Path(__file__).parent
+COOKIE = "staydesk_session"
+log = logging.getLogger("staydesk")
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+templates = Jinja2Templates(HERE / "templates")
+templates.env.filters["rupees"] = service.rupees
+templates.env.filters["words"] = lambda text: text.replace("_", " ").capitalize()
+templates.env.filters["utc"] = lambda stamp: stamp[:16].replace("T", " ") + " UTC"
+
+
+class SignInRequired(Exception):
+    pass
+
+
+def database():
+    with connect(database_path()) as db:
+        yield db
+
+
+def signed_in(request: Request, db=Depends(database)):
+    row = auth.session(db, request.cookies.get(COOKIE))
+    if not row:
+        raise SignInRequired
+    request.state.actor = Actor(row["username"], row["role"], request.state.request_id)
+    request.state.csrf = row["csrf"]
+    return request.state.actor
+
+
+async def raw_form(request: Request):
+    return {key: value for key, value in (await request.form()).items() if isinstance(value, str)}
+
+
+def checked_form(request: Request, actor=Depends(signed_in), form=Depends(raw_form)):
+    if not hmac.compare_digest(form.get("csrf", "").encode(), request.state.csrf.encode()):
+        raise Forbidden("This form has expired. Go back, reload the page and try again.")
+    return form
+
+
+def record(request, result, error=None):
+    actor = getattr(request.state, "actor", None)
+    log.info(json.dumps({"time": utc_now(), "operation": f"{request.method} {request.url.path}", "result": result,
+                         "actor": actor.username if actor else None,
+                         "correlation_id": request.state.request_id, "error": error}))
+
+
+@app.middleware("http")
+async def around_request(request: Request, call_next):
+    request.state.request_id = uuid.uuid4().hex[:12]
+    response = await call_next(request)
+    if request.method == "POST":
+        record(request, response.status_code)
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
+def render(request, name, status=200, **context):
+    context.update(actor=getattr(request.state, "actor", None), csrf=getattr(request.state, "csrf", ""))
+    return templates.TemplateResponse(request, name, context, status_code=status)
+
+
+def redirect(path):
+    return RedirectResponse(path, status_code=303)
+
+
+@app.exception_handler(SignInRequired)
+def sign_in_required(request, exc):
+    return render(request, "login.html", 401)
+
+
+@app.exception_handler(Invalid)
+@app.exception_handler(Forbidden)
+@app.exception_handler(NotFound)
+@app.exception_handler(Conflict)
+def refused(request, exc):
+    return render(request, "error.html", exc.status, message=str(exc))
+
+
+@app.exception_handler(sqlite3.Error)
+def storage_failed(request, exc):
+    record(request, "failed", type(exc).__name__)
+    return render(request, "error.html", 503, reference=request.state.request_id,
+                  message="The booking database is not responding. Nothing was changed. Try again in a moment.")
+
+
+@app.get("/login")
+def login_page(request: Request):
+    return render(request, "login.html")
+
+
+@app.post("/login")
+def login(request: Request, form=Depends(raw_form), db=Depends(database)):
+    token = auth.sign_in(db, form.get("username", ""), form.get("password", ""))
+    if not token:
+        return render(request, "login.html", 401, error="The username or password is wrong.")
+    response = redirect("/")
+    response.set_cookie(COOKIE, token, httponly=True, samesite="strict", max_age=auth.SESSION_HOURS * 3600)
+    return response
+
+
+@app.post("/logout")
+def logout(request: Request, form=Depends(checked_form), db=Depends(database)):
+    auth.sign_out(db, request.cookies[COOKIE])
+    response = redirect("/login")
+    response.delete_cookie(COOKIE)
+    return response
+
+
+BOOKINGS = """SELECT b.*, r.number, r.cleaning_state, g.display_name, g.contact FROM reservations b
+    JOIN rooms r ON r.id = b.room_id JOIN guests g ON g.id = b.guest_id """
+
+
+def bookings(db, actor, where, *args):
+    return [service.guest_view(actor, r)
+            for r in db.execute(f"{BOOKINGS} WHERE {where} ORDER BY b.arrival, r.number", args)]
+
+
+@app.get("/")
+def today_page(request: Request, actor=Depends(signed_in), db=Depends(database)):
+    day = str(service.today(db))
+    return render(request, "today.html", day=day,
+                  arrivals=bookings(db, actor, "b.state = 'confirmed' AND b.arrival = ?", day),
+                  departures=bookings(db, actor, "b.state = 'checked_in' AND b.departure = ?", day),
+                  overdue=bookings(db, actor, "b.state = 'checked_in' AND b.departure < ?", day),
+                  missed=bookings(db, actor, "b.state = 'confirmed' AND b.arrival < ?", day),
+                  staying=bookings(db, actor, "b.state = 'checked_in' AND b.departure > ?", day),
+                  upcoming=bookings(db, actor, "b.state = 'confirmed' AND b.arrival > ?", day))
+
+
+@app.post("/demo-date")
+def demo_date(form=Depends(checked_form), actor=Depends(signed_in), db=Depends(database)):
+    service.set_demo_date(db, actor, form.get("day"))
+    return redirect("/")
+
+
+def search_page(request, db, query, status=200, error=None):
+    rooms = None
+    if query.get("arrival"):
+        try:
+            rooms = service.search(db, query["arrival"], query.get("departure"), query.get("party"))
+        except Invalid as exc:
+            status, error = exc.status, str(exc)
+    day = service.today(db)
+    overdue = {r["room_id"] for r in db.execute(
+        "SELECT room_id FROM reservations WHERE state = 'checked_in' AND departure < ?", (str(day),))}
+    query = {"arrival": str(day), "departure": str(day + timedelta(days=1)), "party": "1", **query}
+    return render(request, "search.html", status, rooms=rooms, query=query, error=error, overdue=overdue)
+
+
+@app.get("/search")
+def search(request: Request, actor=Depends(signed_in), db=Depends(database)):
+    service.require(actor, *service.STAFF)
+    return search_page(request, db, dict(request.query_params))
+
+
+@app.get("/book")
+def book_page(request: Request, room: str, arrival: str, departure: str, party: str,
+              actor=Depends(signed_in), db=Depends(database)):
+    service.require(actor, *service.STAFF)
+    query = {"arrival": arrival, "departure": departure, "party": party}
+    choice = next((r for r in service.search(db, **query) if str(r["id"]) == room), None)
+    if not choice:
+        return search_page(request, db, query, 409, "That room is no longer free for these dates.")
+    guests = db.execute("SELECT * FROM guests ORDER BY display_name").fetchall()
+    return render(request, "book.html", room=choice, query=query, guests=guests, request_key=uuid.uuid4().hex)
+
+
+@app.post("/bookings")
+def book(request: Request, form=Depends(checked_form), actor=Depends(signed_in), db=Depends(database)):
+    query = {name: form.get(name, "") for name in ("arrival", "departure", "party")}
+    try:
+        booking, _ = service.create_booking(
+            db, actor, form.get("room_id"), form.get("guest_id"), **query,
+            request_key=form.get("request_key"), confirmed_total=form.get("confirmed_total"))
+    except Conflict as exc:
+        return search_page(request, db, query, exc.status, str(exc))
+    return redirect(f"/bookings/{booking}")
+
+
+def booking_page(request, db, actor, booking_id, status=200, error=None):
+    found = bookings(db, actor, "b.id = ?", booking_id)
+    if not found:
+        raise NotFound("That booking does not exist.")
+    entries = db.execute("SELECT l.*, EXISTS (SELECT 1 FROM ledger x WHERE x.reversal_of = l.id) AS reversed"
+                         " FROM ledger l WHERE reservation_id = ? ORDER BY id", (booking_id,)).fetchall()
+    rooms = db.execute("SELECT * FROM rooms WHERE active = 1 AND capacity >= ? ORDER BY number",
+                       (found[0]["party_size"],)).fetchall()
+    return render(request, "booking.html", status, booking=found[0], folio=service.folio(db, found[0]),
+                  entries=entries, rooms=rooms, day=str(service.today(db)), error=error,
+                  events=service.audit_events(db, actor, booking_id), request_key=uuid.uuid4().hex)
+
+
+@app.get("/bookings/{booking_id}")
+def show_booking(request: Request, booking_id: int, actor=Depends(signed_in), db=Depends(database)):
+    return booking_page(request, db, actor, booking_id)
+
+
+@app.post("/bookings/{booking_id}/{action}")
+def change_booking(request: Request, booking_id: int, action: str, form=Depends(checked_form),
+                   actor=Depends(signed_in), db=Depends(database)):
+    actions = {
+        "check-in": lambda: service.check_in(db, actor, booking_id),
+        "check-out": lambda: service.check_out(db, actor, booking_id),
+        "late-check-out": lambda: service.late_check_out(db, actor, booking_id, form.get("reason")),
+        "cancel": lambda: service.cancel(db, actor, booking_id, form.get("reason")),
+        "no-show": lambda: service.no_show(db, actor, booking_id),
+        "receipt": lambda: service.add_receipt(db, actor, booking_id, form.get("amount"), form.get("request_key")),
+        "amend": lambda: service.amend_booking(
+            db, actor, booking_id, form.get("version"), form.get("room_id"), form.get("arrival"),
+            form.get("departure"), form.get("confirmed_total")),
+    }
+    if action not in actions:
+        raise NotFound("That action does not exist.")
+    try:
+        actions[action]()
+    except PriceUnconfirmed as exc:
+        booking = service._booking(db, booking_id)
+        return render(request, "confirm_price.html", booking=booking, form=form, total=exc.total,
+                      old_total=service.folio(db, booking)["charge"])
+    except (Invalid, Conflict) as exc:
+        return booking_page(request, db, actor, booking_id, exc.status, str(exc))
+    return redirect(f"/bookings/{booking_id}")
+
+
+@app.post("/receipts/{entry_id}/reverse")
+def reverse(entry_id: int, form=Depends(checked_form), actor=Depends(signed_in), db=Depends(database)):
+    service.reverse_receipt(db, actor, entry_id, form.get("reason"))
+    row = db.execute("SELECT reservation_id FROM ledger WHERE id = ?", (entry_id,)).fetchone()
+    return redirect(f"/bookings/{row['reservation_id']}")
+
+
+@app.get("/guests")
+def guests_page(request: Request, q: str = "", actor=Depends(signed_in), db=Depends(database)):
+    if actor.role == "auditor":
+        q = ""  # searching on hidden values would reveal them
+    rows = db.execute("SELECT * FROM guests WHERE instr(lower(display_name), lower(?)) ORDER BY display_name",
+                      (q,)) if q else db.execute("SELECT * FROM guests ORDER BY display_name")
+    return render(request, "guests.html", guests=[service.guest_view(actor, r) for r in rows], q=q)
+
+
+@app.post("/guests")
+def add_guest(form=Depends(checked_form), actor=Depends(signed_in), db=Depends(database)):
+    service.add_guest(db, actor, form.get("name"), form.get("contact"))
+    return redirect("/guests")
+
+
+@app.get("/housekeeping")
+def housekeeping(request: Request, actor=Depends(signed_in), db=Depends(database)):
+    rooms = db.execute("SELECT r.*, b.departure FROM rooms r LEFT JOIN reservations b ON b.room_id = r.id"
+                       " AND b.state = 'checked_in' ORDER BY r.cleaning_state DESC, r.number").fetchall()
+    return render(request, "housekeeping.html", rooms=rooms)
+
+
+@app.post("/rooms/{room_id}/clean")
+def clean(room_id: int, form=Depends(checked_form), actor=Depends(signed_in), db=Depends(database)):
+    service.mark_clean(db, actor, room_id)
+    return redirect("/housekeeping")
+
+
+@app.get("/rooms")
+def rooms_page(request: Request, actor=Depends(signed_in), db=Depends(database)):
+    service.require(actor, "manager")
+    blocks = db.execute("SELECT s.*, r.number FROM slots s JOIN rooms r ON r.id = s.room_id"
+                        " WHERE s.kind = 'maintenance' AND s.active = 1 AND s.end > ? ORDER BY s.start",
+                        (str(service.today(db)),)).fetchall()
+    return render(request, "rooms.html", blocks=blocks,
+                  rooms=db.execute("SELECT * FROM rooms ORDER BY number").fetchall())
+
+
+@app.post("/rooms")
+def save_room(form=Depends(checked_form), actor=Depends(signed_in), db=Depends(database)):
+    service.save_room(db, actor, form.get("number"), form.get("type"), form.get("capacity"), form.get("rate"),
+                      form.get("active") == "yes", form.get("room_id") or None)
+    return redirect("/rooms")
+
+
+@app.post("/blocks")
+def block(form=Depends(checked_form), actor=Depends(signed_in), db=Depends(database)):
+    service.block_room(db, actor, form.get("room_id"), form.get("start"), form.get("end"), form.get("reason"))
+    return redirect("/rooms")
+
+
+@app.post("/blocks/{slot_id}/release")
+def release(slot_id: int, form=Depends(checked_form), actor=Depends(signed_in), db=Depends(database)):
+    service.release_block(db, actor, slot_id)
+    return redirect("/rooms")
+
+
+@app.get("/report")
+def report_page(request: Request, start: str = "", end: str = "", actor=Depends(signed_in), db=Depends(database)):
+    day = service.today(db)
+    figures = service.report(db, actor, start or str(day - timedelta(days=7)), end or str(day))
+    return render(request, "report.html", figures=figures)
+
+
+@app.get("/audit")
+def audit_page(request: Request, actor=Depends(signed_in), db=Depends(database)):
+    service.require(actor, *service.READERS)
+    return render(request, "audit.html", events=service.audit_events(db, actor)[:200])
+
+
+@app.get("/audit.csv")
+def audit_csv(actor=Depends(signed_in), db=Depends(database)):
+    """No guest details and no free text: only whether a reason was given."""
+    service.require(actor, *service.READERS)
+    columns = ["id", "at", "business_date", "actor", "action", "reservation_id", "room_id",
+               "old_state", "new_state", "request_id"]
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow([*columns, "reason_given"])
+    for e in service.audit_events(db, actor):
+        writer.writerow([*(e[c] for c in columns), "yes" if e["reason"] else "no"])
+    return Response(out.getvalue().encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=staydesk_audit.csv"})

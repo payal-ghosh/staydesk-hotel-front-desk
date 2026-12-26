@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block main %}
+<h1>History</h1>
+<p>Latest 200 events. <a href="/audit.csv">Download all as CSV</a></p>
+<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Who</th><th>What</th><th>Booking</th><th>From</th><th>To</th><th>Reason</th></tr></thead>
+<tbody>{% for e in events %}<tr><td>{{ e.at|utc }}</td><td>{{ e.actor }}</td><td>{{ e.action|words }}</td><td>{{ e.reservation_id or '' }}</td>
+<td>{{ e.old_state or '' }}</td><td>{{ e.new_state or '' }}</td><td>{{ e.reason or '' }}</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "booking_list.html" import booking_list %}
+{% block title %}Today{% endblock %}
+{% block main %}
+<h1>{{ day }}</h1>
+{% if overdue %}<div class="alert">{{ booking_list("Overdue departures", overdue, "") }}
+  <p>The next guest cannot check in to these rooms until a manager records a late checkout.</p></div>{% endif %}
+{{ booking_list("Arriving", arrivals, "Nobody is due to arrive today.") }}
+{{ booking_list("Leaving", departures, "Nobody is due to leave today.") }}
+{% if missed %}{{ booking_list("Missed arrivals", missed, "") }}{% endif %}
+{{ booking_list("Staying on", staying, "No other guests are in the hotel.") }}
+{{ booking_list("Coming up", upcoming, "No later bookings yet.") }}
+{% if actor.role == 'manager' %}
+<h2>Demo date</h2>
+<form method="post" action="/demo-date" class="row">{% include "csrf.html" %}
+  <label>Hotel date <input type="date" name="day" value="{{ day }}" required></label><button>Change date</button></form>
+{% endif %}
+{% endblock %}

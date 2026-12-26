@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Confirm booking{% endblock %}
+{% block main %}
+<h1>Book room {{ room.number }}</h1>
+<p>{{ query.arrival }} to {{ query.departure }}, {{ room.nights }} night{{ 's' if room.nights != 1 }},
+  {{ query.party }} guest{{ 's' if query.party != '1' }}.
+  Total <strong>₹{{ room.total_paise|rupees }}</strong>, before tax and extras.</p>
+{% if guests %}
+<form method="post" action="/bookings" class="stack">{% include "csrf.html" %}
+  {% for name, value in query.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <input type="hidden" name="room_id" value="{{ room.id }}">
+  <input type="hidden" name="request_key" value="{{ request_key }}">
+  <input type="hidden" name="confirmed_total" value="{{ room.total_paise }}">
+  <label>Guest <select name="guest_id" required>{% for g in guests %}<option value="{{ g.id }}">{{ g.display_name }}</option>{% endfor %}</select></label>
+  <button>Confirm booking</button>
+</form>
+{% endif %}
+<p><a href="/guests">Add a new guest first</a></p>
+{% endblock %}

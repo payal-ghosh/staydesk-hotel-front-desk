@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}StayDesk{% endblock %} | StayDesk</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="/static/icon.svg">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <strong>StayDesk</strong>
+  {% if actor %}
+  <nav aria-label="Main">
+    <a href="/">Today</a>
+    {% if actor.role != 'auditor' %}<a href="/search">New booking</a>{% endif %}
+    <a href="/guests">Guests</a>
+    <a href="/housekeeping">Housekeeping</a>
+    {% if actor.role == 'manager' %}<a href="/rooms">Rooms</a>{% endif %}
+    {% if actor.role != 'reception' %}<a href="/report">Report</a><a href="/audit">History</a>{% endif %}
+  </nav>
+  <form method="post" action="/logout">{% include "csrf.html" %}<button class="plain">Sign out {{ actor.username }}</button></form>
+  {% endif %}
+</header>
+<main id="main">
+  {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+  {% block main %}{% endblock %}
+</main>
+<footer>Demo with made-up guests. No payments are taken.</footer>
+</body>
+</html>
