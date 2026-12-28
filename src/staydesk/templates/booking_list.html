@@ -4,7 +4,7 @@
 <div class="scroll"><table>
   <thead><tr><th>Room</th><th>Guest</th><th>Stay</th><th>Booking</th></tr></thead>
   <tbody>{% for b in rows %}
-    <tr><td>{{ b.number }}{% if b.cleaning_state == 'dirty' %} <span class="tag">Needs cleaning</span>{% endif %}</td>
+    <tr><td>{{ b.number }}{% if b.cleaning_state == 'dirty' %} <span class="badge warning">Needs cleaning</span>{% endif %}</td>
       <td>{{ b.display_name }}</td><td>{{ b.arrival }} to {{ b.departure }}</td>
       <td><a href="/bookings/{{ b.id }}">Open {{ b.id }}</a></td></tr>{% endfor %}
   </tbody></table></div>

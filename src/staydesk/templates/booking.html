@@ -1,13 +1,14 @@
 {% extends "base.html" %}
+{% from "badge.html" import badge %}
 {% block title %}Booking {{ booking.id }}{% endblock %}
 {% block main %}
 {% set staff = actor.role in ('reception', 'manager') %}
 {% set open = booking.state in ('confirmed', 'checked_in') %}
 <h1>Booking {{ booking.id }}</h1>
 <dl>
-  <div><dt>Status</dt><dd>{{ booking.state|words }}</dd></div>
+  <div><dt>Status</dt><dd>{{ badge(booking.state) }}</dd></div>
   <div><dt>Guest</dt><dd>{{ booking.display_name }}{% if booking.contact %}, {{ booking.contact }}{% endif %}</dd></div>
-  <div><dt>Room</dt><dd>{{ booking.number }}, {{ booking.cleaning_state }}</dd></div>
+  <div><dt>Room</dt><dd>{{ booking.number }} {{ badge(booking.cleaning_state) }}</dd></div>
   <div><dt>Stay</dt><dd>{{ booking.arrival }} to {{ booking.departure }}, {{ booking.party_size }} guest{{ 's' if booking.party_size != 1 }}</dd></div>
 </dl>
 
@@ -30,7 +31,7 @@
 
 <h2>Folio</h2>
 <div class="scroll"><table>
-  <thead><tr><th>Date</th><th>Entry</th><th>Amount</th></tr></thead>
+  <thead><tr><th>Date</th><th>Entry</th><th class="num">Amount</th></tr></thead>
   <tbody>
     <tr><td>{{ booking.arrival }}</td><td>Room, {{ folio.nights }} × ₹{{ booking.rate_paise|rupees }}</td><td class="num">₹{{ folio.charge|rupees }}</td></tr>
     {% for e in entries %}<tr>

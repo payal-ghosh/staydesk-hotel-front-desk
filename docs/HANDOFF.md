@@ -4,6 +4,8 @@
 
 **Layout:** `run.py` (commands), `src/staydesk/` with `service.py` (all booking rules), `web.py` (pages and forms), `auth.py`, `db.py`, `cli.py` (demo data, server), `migrations/`, `templates/`.
 
+**Look:** neutral surfaces, thin borders and tinted status labels, modelled on the ReUI component library (reui.io). None of its code is used. Light and dark follow the system setting.
+
 **Run and test:** see the README. Local data and `events.log` are in `var/`.
 
 **Where to change things:** a rule belongs in `service.py`, where every write checks the role, opens one transaction and adds a history event. A schema change is a new migration. [DESIGN.md](DESIGN.md) explains the choices.

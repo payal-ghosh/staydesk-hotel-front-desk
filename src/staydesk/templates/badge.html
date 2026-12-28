@@ -1,0 +1,5 @@
+{% macro badge(state) %}
+{% set tone = {'checked_in': 'success', 'clean': 'success', 'confirmed': 'info', 'dirty': 'warning',
+         'cancelled': 'bad', 'no_show': 'bad'} %}
+<span class="badge {{ tone.get(state, '') }}">{{ state|words }}</span>
+{% endmacro %}

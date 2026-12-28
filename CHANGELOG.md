@@ -4,3 +4,4 @@
 - Room search, bookings, amendments, check-in, checkout, cancellations and no-shows.
 - Folio with mock receipts and reversals, housekeeping, maintenance blocks and manager report.
 - Reception, manager and auditor roles, with an append-only history.
+- Light and dark styling modelled on ReUI.
