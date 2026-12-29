@@ -11,3 +11,5 @@
 **Where to change things:** a rule belongs in `service.py`, where every write checks the role, opens one transaction and adds a history event. A schema change is a new migration. [DESIGN.md](DESIGN.md) explains the choices.
 
 **Done:** H01 to H10 on SQLite. **Open:** the list at the end of [REQUIREMENTS.md](REQUIREMENTS.md).
+
+**Latest interface checks:** [Desktop, phone and dark mode](UI_VERIFICATION.md), with updated screenshots.

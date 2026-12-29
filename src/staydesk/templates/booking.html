@@ -33,9 +33,9 @@
 <div class="scroll"><table>
   <thead><tr><th>Date</th><th>Entry</th><th class="num">Amount</th></tr></thead>
   <tbody>
-    <tr><td>{{ booking.arrival }}</td><td>Room, {{ folio.nights }} × ₹{{ booking.rate_paise|rupees }}</td><td class="num">₹{{ folio.charge|rupees }}</td></tr>
+    <tr><td><time datetime="{{ booking.arrival }}">{{ booking.arrival }}</time></td><td>Room, {{ folio.nights }} × ₹{{ booking.rate_paise|rupees }}</td><td class="num">₹{{ folio.charge|rupees }}</td></tr>
     {% for e in entries %}<tr>
-      <td>{{ e.business_date }}</td>
+      <td><time datetime="{{ e.business_date }}">{{ e.business_date }}</time></td>
       <td>{% if e.type == 'receipt' %}Mock receipt {{ e.id }}{% if e.reversed %} (reversed){% endif %}{% else %}Reversal of {{ e.reversal_of }}{% endif %}</td>
       <td class="num">{{ '−' if e.type == 'receipt' }}₹{{ e.amount_paise|rupees }}</td>
     </tr>{% endfor %}

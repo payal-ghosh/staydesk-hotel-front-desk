@@ -5,3 +5,4 @@
 - Folio with mock receipts and reversals, housekeeping, maintenance blocks and manager report.
 - Reception, manager and auditor roles, with an append-only history.
 - Light and dark styling modelled on ReUI.
+- Refined responsive ReUI-inspired layouts and verified desktop, phone, dark mode and core workflows.

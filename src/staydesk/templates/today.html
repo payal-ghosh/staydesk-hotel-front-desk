@@ -3,6 +3,12 @@
 {% block title %}Today{% endblock %}
 {% block main %}
 <h1>{{ day }}</h1>
+<p class="quiet">Today's arrivals, departures and room handovers.</p>
+<div class="summary-grid" aria-label="Today's overview">
+  <dl><dt>Arriving today</dt><dd>{{ arrivals|length }}</dd></dl>
+  <dl><dt>Leaving today</dt><dd>{{ departures|length }}</dd></dl>
+  <dl><dt>Overdue departures</dt><dd>{{ overdue|length }}</dd></dl>
+</div>
 {% if overdue %}<div class="alert">{{ booking_list("Overdue departures", overdue, "") }}
   <p>The next guest cannot check in to these rooms until a manager records a late checkout.</p></div>{% endif %}
 {{ booking_list("Arriving", arrivals, "Nobody is due to arrive today.") }}

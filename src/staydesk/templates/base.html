@@ -10,7 +10,7 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header>
-  <strong>StayDesk</strong>
+  <div class="brand"><img src="/static/icon.svg" width="28" height="28" alt=""><strong>StayDesk</strong><span>Front desk</span></div>
   {% if actor %}
   <nav aria-label="Main">
     <a href="/"{% if request.url.path == '/' %} aria-current="page"{% endif %}>Today</a>

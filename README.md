@@ -56,3 +56,5 @@ python -m unittest
 - One room per booking. No early departure, tax, extras, channel manager or card handling.
 - Sellable nights use the rooms in use today, because past changes to that setting are not stored by date.
 - Sign-in has no rate limit and cookies are sent over plain HTTP. Do not expose it beyond this computer.
+
+**Latest interface checks:** [Desktop, phone and dark mode](docs/UI_VERIFICATION.md), with updated screenshots.
