@@ -1,5 +1,7 @@
 # StayDesk
 
+[Watch the recorded demo](https://payal-ghosh.github.io/project-demos/#staydesk)
+
 StayDesk is a front desk for one small hotel. Reception can find a room, book it, check the guest in, record a mock receipt and check them out. A manager also looks after rooms, blocks, reversals and the report. An auditor can read everything with guest details masked, and change nothing.
 
 **Status:** working local prototype with made-up guests. It has not been used by a hotel. It takes no payments and must not hold real guest details.
