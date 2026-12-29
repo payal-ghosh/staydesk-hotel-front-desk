@@ -31,11 +31,15 @@ def sign_in(db, username, password):
     user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
     if not verify_password(password, user["password_hash"] if user else UNKNOWN_USER) or not user:
         return None
+    return open_session(db, user["id"])
+
+
+def open_session(db, user_id):
     token, now = secrets.token_urlsafe(32), datetime.now(timezone.utc)
     with transaction(db):
         db.execute("DELETE FROM sessions WHERE expires_at < ?", (now.isoformat(),))
         db.execute("INSERT INTO sessions VALUES (?,?,?,?)",
-                   (_token_hash(token), user["id"], secrets.token_urlsafe(32),
+                   (_token_hash(token), user_id, secrets.token_urlsafe(32),
                     (now + timedelta(hours=SESSION_HOURS)).isoformat()))
     return token
 

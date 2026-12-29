@@ -1,10 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Sign in{% endblock %}
 {% block main %}
+{% if roles %}
+<h1>Try the demo</h1>
+<p>Choose a role. You work on your own copy of made-up data, which nobody else can see. It is deleted once you have been away for an hour. Please do not enter real details.</p>
+<form method="post" action="/try" class="stack wide">
+  {% for role, does in roles.items() %}<div class="choice"><button name="role" value="{{ role }}">Try as {{ role }}</button><span>{{ does }}</span></div>
+  {% endfor %}<label class="check"><input type="checkbox" name="fresh" value="yes"> Start again with fresh data</label>
+</form>
+<p class="quiet">Sign out to switch roles. Your changes stay, so you can follow one task through several people.</p>
+{% else %}
 <h1>Sign in</h1>
 <form method="post" action="/login" class="stack">
   <label>Username <input name="username" autocomplete="username" required autofocus></label>
   <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
   <button>Sign in</button>
 </form>
+{% endif %}
 {% endblock %}

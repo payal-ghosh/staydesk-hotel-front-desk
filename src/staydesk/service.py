@@ -128,6 +128,8 @@ def today(db):
 def set_demo_date(db, actor, day):
     require(actor, "manager")
     day = parse_day(str(day))
+    if not 2000 <= day.year <= 2100:
+        raise Invalid("Choose a date between 2000 and 2100.")
     with transaction(db):
         old = str(today(db))
         db.execute("INSERT INTO settings VALUES ('business_date', ?)"

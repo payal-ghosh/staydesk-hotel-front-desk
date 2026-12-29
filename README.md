@@ -1,6 +1,6 @@
 # StayDesk
 
-[Watch the recorded demo](https://payal-ghosh.github.io/project-demos/#staydesk)
+[Watch the StayDesk demo](https://payal-ghosh.github.io/staydesk-hotel-front-desk/)
 
 StayDesk is a front desk for one small hotel. Reception can find a room, book it, check the guest in, record a mock receipt and check them out. A manager also looks after rooms, blocks, reversals and the report. An auditor can read everything with guest details masked, and change nothing.
 
@@ -53,10 +53,16 @@ python -m unittest
 
 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) links each requirement to its test and lists what is unverified.
 
+## Host a public demo
+
+`python run.py host --name demo.example.com` runs a version meant for strangers. Visitors choose a role instead of typing a password. Each one gets a separate copy of the made-up data, deleted after an hour away. Cookies need HTTPS, and there are limits on visitors, changes and stored data.
+
+`render.yaml` sets this up on Render's free plan, where the app sleeps after 15 minutes without visitors. It has been tested on this project's own computer, not yet on Render.
+
 ## Limitations
 
 - One room per booking. No early departure, tax, extras, channel manager or card handling.
 - Sellable nights use the rooms in use today, because past changes to that setting are not stored by date.
-- Sign-in has no rate limit and cookies are sent over plain HTTP. Do not expose it beyond this computer.
+- `serve` has no sign-in rate limit and sends cookies over plain HTTP. Do not expose it beyond this computer; use `host` for that.
 
 **Latest interface checks:** [Desktop, phone and dark mode](docs/UI_VERIFICATION.md), with updated screenshots.

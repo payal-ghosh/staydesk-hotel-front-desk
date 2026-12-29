@@ -15,7 +15,7 @@ Tests are in `tests/`; the ID is part of each test name.
 | H09 | Roles, masking, history | `test_H09_*` |
 | H10 | Overdue guests and late checkout | `test_H10_*` |
 | C01 | Repeatable demo and migrations | `test_C01_*`; clean install **not verified** |
-| C02 | Localhost, sign-in, roles, CSRF | `test_C02_*` |
+| C02 | Localhost, sign-in, roles, CSRF | `test_C02_*`; public version: `tests/test_hosted.py` |
 | C03 | File import limits | Not applicable: nothing is imported |
 | C04 | UTC event times, Asia/Kolkata hotel date, exact money | Schema and `test_H05_*`. Audit export contains no user-entered text |
 | C05 | 360 and 1366 px, keyboard booking and check-in | `docs/screenshots/`, scripted browser run. No screen-reader test |

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StayDesk demo: hotel front desk</title>
+<meta name="description" content="Takes a guest from booking to checkout, with housekeeping, a folio and a manager's report.">
+<style>
+  :root { color-scheme: light dark; --background: #fff; --foreground: #0a0a0a; --muted: #f5f5f5; --quiet: #636363; --border: #e5e5e5; --ring: #2563eb; }
+  @media (prefers-color-scheme: dark) { :root { --background: #0a0a0a; --foreground: #fafafa; --muted: #1c1c1c; --quiet: #a3a3a3; --border: #2b2b2b; --ring: #60a5fa; } }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 66rem; padding: 2.5rem 1.25rem; font: 16px/1.6 Inter, "Segoe UI", system-ui, sans-serif; color: var(--foreground); background: var(--background); }
+  h1 { font-size: 2rem; font-weight: 600; line-height: 1.2; letter-spacing: -.03em; margin: 0 0 .75rem; }
+  p { max-width: 42rem; margin: .4rem 0 1rem; }
+  a { color: inherit; font-weight: 500; text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 1px solid var(--border); border-radius: .875rem; background: var(--muted); }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem 2rem; margin: 1.1rem 0 0; }
+  dt { font-size: .85rem; font-weight: 500; color: var(--quiet); } dd { margin: 0; }
+  .note { padding: .9rem 1.1rem; border-radius: .875rem; background: var(--muted); max-width: none; }
+  footer { margin-top: 4rem; padding-top: 1.25rem; border-top: 1px solid var(--border); color: var(--quiet); font-size: .9rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>StayDesk: hotel front desk</h1>
+  <p>Takes a guest from booking to checkout, with housekeeping, a folio and a manager's report.</p>
+  <p class="note">This is a prototype running on made-up data. No business uses it.</p>
+</header>
+<main>
+  <video controls muted playsinline preload="none" poster="demo.jpg" src="demo.mp4" aria-label="StayDesk screen recording: check-in refused while the room is occupied, payment, checkout, cleaning, then a successful check-in"></video>
+  <dl>
+    <div><dt>Worth noticing</dt><dd>The database itself refuses a double booking, even when two people confirm the same room at once.</dd></div>
+    <div><dt>Built with</dt><dd>Python, FastAPI, SQLite. <a href="https://github.com/payal-ghosh/staydesk-hotel-front-desk">See the code</a></dd></div>
+    <div><dt>Limits</dt><dd>One property and one room per booking. Receipts are simulated.</dd></div>
+  </dl>
+</main>
+<footer>
+  <p>Silent screen recording, made on <time datetime="2026-12-29">29 December 2026</time>. Built with AI assistance.</p>
+  <p>© 2026 payal-ghosh. All rights reserved.</p>
+</footer>
+</body>
+</html>

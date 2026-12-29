@@ -4,6 +4,7 @@ import hmac
 import io
 import json
 import logging
+import os
 import sqlite3
 import uuid
 from datetime import timedelta
@@ -13,18 +14,21 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import auth, service
 from .db import connect, database_path, utc_now
+from .hosted import Busy
 from .service import Actor, Conflict, Forbidden, Invalid, NotFound, PriceUnconfirmed
 
 HERE = Path(__file__).parent
-COOKIE = "staydesk_session"
+COOKIE, VISIT_COOKIE = "staydesk_session", "staydesk_visit"
+MAX_REQUEST_BYTES = 64 * 1024
+ROLES = {"reception": "Book rooms, check guests in and out", "manager": "All of that, plus rooms, reversals and the report",
+         "auditor": "Read everything with guest details masked"}
 log = logging.getLogger("staydesk")
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+app.state.visits = None  # set only for the public demo: see cli.py
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(HERE / "templates")
 templates.env.filters["rupees"] = service.rupees
@@ -36,8 +40,17 @@ class SignInRequired(Exception):
     pass
 
 
-def database():
-    with connect(database_path()) as db:
+def current_database(request: Request):
+    if app.state.visits is None:
+        return database_path()
+    path = app.state.visits.path(request.cookies.get(VISIT_COOKIE))
+    if path is None:
+        raise SignInRequired
+    return path
+
+
+def database(path=Depends(current_database)):
+    with connect(path) as db:
         yield db
 
 
@@ -70,6 +83,17 @@ def record(request, result, error=None):
 @app.middleware("http")
 async def around_request(request: Request, call_next):
     request.state.request_id = uuid.uuid4().hex[:12]
+    if request.url.hostname not in ("127.0.0.1", "localhost", os.environ.get("STAYDESK_PUBLIC_HOST")):
+        return Response("Unknown host", 400)
+    if request.method == "POST":
+        length = request.headers.get("content-length", "")
+        if not length.isdigit() or int(length) > MAX_REQUEST_BYTES:
+            return Response("The request is too large", 413)
+        try:
+            if app.state.visits:
+                app.state.visits.check_change(request.cookies.get(VISIT_COOKIE))
+        except Busy:
+            return busy(request, None)
     response = await call_next(request)
     if request.method == "POST":
         record(request, response.status_code)
@@ -82,7 +106,8 @@ async def around_request(request: Request, call_next):
 
 
 def render(request, name, status=200, **context):
-    context.update(actor=getattr(request.state, "actor", None), csrf=getattr(request.state, "csrf", ""))
+    context.update(actor=getattr(request.state, "actor", None), csrf=getattr(request.state, "csrf", ""),
+                   roles=ROLES if app.state.visits else None)
     return templates.TemplateResponse(request, name, context, status_code=status)
 
 
@@ -110,6 +135,18 @@ def storage_failed(request, exc):
                   message="The booking database is not responding. Nothing was changed. Try again in a moment.")
 
 
+@app.exception_handler(Busy)
+def busy(request, exc):
+    return render(request, "error.html", 429, message="The demo is busy. Wait a minute, then try again.")
+
+
+@app.exception_handler(Exception)
+def unexpected(request, exc):
+    record(request, "failed", type(exc).__name__)
+    return render(request, "error.html", 500, reference=request.state.request_id,
+                  message="Something went wrong and nothing was changed.")
+
+
 @app.get("/login")
 def login_page(request: Request):
     return render(request, "login.html")
@@ -117,12 +154,36 @@ def login_page(request: Request):
 
 @app.post("/login")
 def login(request: Request, form=Depends(raw_form), db=Depends(database)):
+    if app.state.visits:
+        raise NotFound("The public demo has no passwords. Choose a role instead.")
     token = auth.sign_in(db, form.get("username", ""), form.get("password", ""))
     if not token:
         return render(request, "login.html", 401, error="The username or password is wrong.")
+    return start_session(token)
+
+
+def start_session(token, visit=None):
     response = redirect("/")
-    response.set_cookie(COOKIE, token, httponly=True, samesite="strict", max_age=auth.SESSION_HOURS * 3600)
+    options = {"httponly": True, "samesite": "strict", "secure": bool(app.state.visits),
+               "max_age": auth.SESSION_HOURS * 3600}
+    response.set_cookie(COOKIE, token, **options)
+    if visit:
+        response.set_cookie(VISIT_COOKIE, visit, **options)
     return response
+
+
+@app.post("/try")
+def try_role(request: Request, form=Depends(raw_form)):
+    """Public demo only: open the chosen role on the visitor's own copy of the data."""
+    visits = app.state.visits
+    if not visits or form.get("role") not in ROLES:
+        raise NotFound("That demo role does not exist.")
+    visit = request.cookies.get(VISIT_COOKIE)
+    if form.get("fresh") or not visits.path(visit):
+        visit = visits.start()
+    with connect(visits.path(visit)) as db:
+        user = db.execute("SELECT id FROM users WHERE role = ?", (form["role"],)).fetchone()
+        return start_session(auth.open_session(db, user["id"]), visit)
 
 
 @app.post("/logout")

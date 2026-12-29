@@ -10,6 +10,10 @@
 
 **Where to change things:** a rule belongs in `service.py`, where every write checks the role, opens one transaction and adds a history event. A schema change is a new migration. [DESIGN.md](DESIGN.md) explains the choices.
 
+**Public version:** `run.py host` seeds a template database and sets `app.state.visits` (`hosted.py`), which gives each visitor a copy. It is `None` locally. The limits are constants in `hosted.py`; they count in memory, so run one process only.
+
+**Demo page:** `docs/index.html`, `demo.mp4` and `demo.jpg`. It stands alone and belongs to this project only. GitHub Pages can serve it from the `docs` folder of `work/initial-build`; after that, every push to the branch updates it.
+
 **Done:** H01 to H10 on SQLite. **Open:** the list at the end of [REQUIREMENTS.md](REQUIREMENTS.md).
 
 **Latest interface checks:** [Desktop, phone and dark mode](UI_VERIFICATION.md), with updated screenshots.
