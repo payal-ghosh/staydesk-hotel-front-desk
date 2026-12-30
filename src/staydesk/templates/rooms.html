@@ -15,7 +15,7 @@
 {% endfor %}
 <h2>Out of service</h2>
 {% if blocks %}<div class="scroll"><table><thead><tr><th>Room</th><th>Dates</th><th></th></tr></thead><tbody>
-{% for b in blocks %}<tr><td>{{ b.number }}</td><td>{{ b.start }} to {{ b.end }}</td>
+{% for b in blocks %}<tr><td>{{ b.number }}</td><td>{{ b.start_date }} to {{ b.end_date }}</td>
 <td><form method="post" action="/blocks/{{ b.id }}/release">{% include "csrf.html" %}<button class="plain">Release {{ b.number }}</button></form></td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="quiet">No room is blocked.</p>{% endif %}
 <form method="post" action="/blocks" class="row">{% include "csrf.html" %}

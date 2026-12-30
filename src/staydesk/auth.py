@@ -4,8 +4,6 @@ import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from .db import transaction
-
 SESSION_HOURS = 8
 
 
@@ -28,7 +26,7 @@ def _token_hash(token):
 
 def sign_in(db, username, password):
     """Return a session token, or None. Unknown users cost the same time as wrong passwords."""
-    user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+    user = db.execute("SELECT * FROM users WHERE username = %s", (username,)).fetchone()
     if not verify_password(password, user["password_hash"] if user else UNKNOWN_USER) or not user:
         return None
     return open_session(db, user["id"])
@@ -36,9 +34,9 @@ def sign_in(db, username, password):
 
 def open_session(db, user_id):
     token, now = secrets.token_urlsafe(32), datetime.now(timezone.utc)
-    with transaction(db):
-        db.execute("DELETE FROM sessions WHERE expires_at < ?", (now.isoformat(),))
-        db.execute("INSERT INTO sessions VALUES (?,?,?,?)",
+    with db.transaction():
+        db.execute("DELETE FROM sessions WHERE expires_at < %s", (now.isoformat(),))
+        db.execute("INSERT INTO sessions VALUES (%s,%s,%s,%s)",
                    (_token_hash(token), user_id, secrets.token_urlsafe(32),
                     (now + timedelta(hours=SESSION_HOURS)).isoformat()))
     return token
@@ -46,9 +44,9 @@ def open_session(db, user_id):
 
 def session(db, token):
     return db.execute("SELECT u.username, u.role, s.csrf FROM sessions s JOIN users u ON u.id = s.user_id"
-                      " WHERE s.token_hash = ? AND s.expires_at > ?",
+                      " WHERE s.token_hash = %s AND s.expires_at > %s",
                       (_token_hash(token or ""), datetime.now(timezone.utc).isoformat())).fetchone()
 
 
 def sign_out(db, token):
-    db.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
+    db.execute("DELETE FROM sessions WHERE token_hash = %s", (_token_hash(token),))

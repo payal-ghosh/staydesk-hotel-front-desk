@@ -1,29 +1,24 @@
 """H09 and the shared rules, through HTTP."""
-import os
 import re
-import sqlite3
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
+import psycopg
 from fastapi.testclient import TestClient
 
-from staydesk.cli import seed
-from staydesk.db import connect, migrate
+from tests.support import DatabaseTest
+from staydesk.db import connect
+from staydesk.demo import seed
 from staydesk.web import app
 
 
-class WebTests(unittest.TestCase):
+class WebTests(DatabaseTest):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / "web.db"
-        migrate(self.path)
-        seed(self.path, "test-only")
-        env = patch.dict(os.environ, {"STAYDESK_DB": str(self.path)})
-        env.start()
-        self.addCleanup(env.stop)
+        super().setUp()
+        seed(self.db, "test-only")
+        patcher = patch("staydesk.web.connect", lambda: connect(self.schema))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def client(self, role=None):
         client = TestClient(app, base_url="http://localhost", raise_server_exceptions=False)
@@ -35,10 +30,6 @@ class WebTests(unittest.TestCase):
 
     def post(self, client, path, **data):
         return client.post(path, data={"csrf": client.csrf, **data})
-
-    def value(self, sql):
-        with connect(self.path) as db:
-            return db.execute(sql).fetchone()[0]
 
     def test_C02_no_session_is_401(self):
         client = self.client()
@@ -103,15 +94,20 @@ class WebTests(unittest.TestCase):
     def test_C06_storage_failure_is_readable_and_logged(self):
         client = self.client("reception")
         with self.assertLogs("staydesk", "INFO") as logs, \
-                patch("staydesk.service._move", side_effect=sqlite3.OperationalError("disk I/O error")):
+                patch("staydesk.service._move", side_effect=psycopg.OperationalError("disk I/O error")):
             page = self.post(client, "/bookings/2/cancel", reason="Private words")
         self.assertEqual(page.status_code, 503)
         self.assertNotIn("disk I/O", page.text)
         reference = re.search(r"<code>(\w+)</code>", page.text)[1]
         self.assertIn(reference, "".join(logs.output))
         self.assertNotIn("Private words", "".join(logs.output))
-        self.assertEqual(self.value("SELECT active FROM slots WHERE reservation_id = 2"), 1)
+        self.assertEqual(self.value("SELECT active FROM slots WHERE reservation_id = 2"), True)
         self.assertEqual(self.post(client, "/bookings/2/cancel", reason="Retry").status_code, 200)
+
+    def test_C06_impossible_values_are_refused(self):
+        client = self.client("reception")
+        self.assertEqual(client.get("/guests?q=%00").status_code, 422)
+        self.assertEqual(client.get("/bookings/" + "9" * 30).status_code, 404)
 
     def test_guest_text_is_escaped(self):
         client = self.client("reception")

@@ -5,18 +5,18 @@ import io
 import json
 import logging
 import os
-import sqlite3
 import uuid
 from datetime import timedelta
 from pathlib import Path
 
+import psycopg
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, service
-from .db import connect, database_path, utc_now
+from . import auth, hosted, service
+from .db import connect, utc_now
 from .hosted import Busy
 from .service import Actor, Conflict, Forbidden, Invalid, NotFound, PriceUnconfirmed
 
@@ -28,7 +28,7 @@ ROLES = {"reception": "Book rooms, check guests in and out", "manager": "All of 
 log = logging.getLogger("staydesk")
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-app.state.visits = None  # set only for the public demo: see cli.py
+app.state.public = False  # True for the public demo: see app.py in the project folder
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(HERE / "templates")
 templates.env.filters["rupees"] = service.rupees
@@ -40,18 +40,15 @@ class SignInRequired(Exception):
     pass
 
 
-def current_database(request: Request):
-    if app.state.visits is None:
-        return database_path()
-    path = app.state.visits.path(request.cookies.get(VISIT_COOKIE))
-    if path is None:
-        raise SignInRequired
-    return path
-
-
-def database(path=Depends(current_database)):
-    with connect(path) as db:
-        yield db
+def database(request: Request):
+    with connect() as db:
+        if app.state.public and not hosted.open_visit(db, request.cookies.get(VISIT_COOKIE), request.method == "POST"):
+            raise SignInRequired
+        if request.method == "POST":
+            yield db  # service.py opens the transactions, so they are saved before the answer is sent
+        else:
+            with db.reading():
+                yield db
 
 
 def signed_in(request: Request, db=Depends(database)):
@@ -80,20 +77,21 @@ def record(request, result, error=None):
                          "correlation_id": request.state.request_id, "error": error}))
 
 
+def allowed_hosts():
+    """This computer and, on Vercel, the names it gives the deployment."""
+    names = ("STAYDESK_PUBLIC_HOST", "VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL")
+    return {"127.0.0.1", "localhost", *filter(None, map(os.environ.get, names))}
+
+
 @app.middleware("http")
 async def around_request(request: Request, call_next):
     request.state.request_id = uuid.uuid4().hex[:12]
-    if request.url.hostname not in ("127.0.0.1", "localhost", os.environ.get("STAYDESK_PUBLIC_HOST")):
+    if request.url.hostname not in allowed_hosts():
         return Response("Unknown host", 400)
     if request.method == "POST":
         length = request.headers.get("content-length", "")
         if not length.isdigit() or int(length) > MAX_REQUEST_BYTES:
             return Response("The request is too large", 413)
-        try:
-            if app.state.visits:
-                app.state.visits.check_change(request.cookies.get(VISIT_COOKIE))
-        except Busy:
-            return busy(request, None)
     response = await call_next(request)
     if request.method == "POST":
         record(request, response.status_code)
@@ -107,7 +105,7 @@ async def around_request(request: Request, call_next):
 
 def render(request, name, status=200, **context):
     context.update(actor=getattr(request.state, "actor", None), csrf=getattr(request.state, "csrf", ""),
-                   roles=ROLES if app.state.visits else None)
+                   roles=ROLES if app.state.public else None)
     return templates.TemplateResponse(request, name, context, status_code=status)
 
 
@@ -128,7 +126,12 @@ def refused(request, exc):
     return render(request, "error.html", exc.status, message=str(exc))
 
 
-@app.exception_handler(sqlite3.Error)
+@app.exception_handler(psycopg.DataError)
+def impossible_value(request, exc):
+    return render(request, "error.html", 422, message="One of those values cannot be used. Check it and try again.")
+
+
+@app.exception_handler(psycopg.Error)
 def storage_failed(request, exc):
     record(request, "failed", type(exc).__name__)
     return render(request, "error.html", 503, reference=request.state.request_id,
@@ -154,7 +157,7 @@ def login_page(request: Request):
 
 @app.post("/login")
 def login(request: Request, form=Depends(raw_form), db=Depends(database)):
-    if app.state.visits:
+    if app.state.public:
         raise NotFound("The public demo has no passwords. Choose a role instead.")
     token = auth.sign_in(db, form.get("username", ""), form.get("password", ""))
     if not token:
@@ -164,7 +167,7 @@ def login(request: Request, form=Depends(raw_form), db=Depends(database)):
 
 def start_session(token, visit=None):
     response = redirect("/")
-    options = {"httponly": True, "samesite": "strict", "secure": bool(app.state.visits),
+    options = {"httponly": True, "samesite": "strict", "secure": app.state.public,
                "max_age": auth.SESSION_HOURS * 3600}
     response.set_cookie(COOKIE, token, **options)
     if visit:
@@ -175,15 +178,25 @@ def start_session(token, visit=None):
 @app.post("/try")
 def try_role(request: Request, form=Depends(raw_form)):
     """Public demo only: open the chosen role on the visitor's own copy of the data."""
-    visits = app.state.visits
-    if not visits or form.get("role") not in ROLES:
+    if not app.state.public or form.get("role") not in ROLES:
         raise NotFound("That demo role does not exist.")
     visit = request.cookies.get(VISIT_COOKIE)
-    if form.get("fresh") or not visits.path(visit):
-        visit = visits.start()
-    with connect(visits.path(visit)) as db:
-        user = db.execute("SELECT id FROM users WHERE role = ?", (form["role"],)).fetchone()
+    with connect() as db:
+        if form.get("fresh") or not hosted.open_visit(db, visit, change=True):
+            visit = hosted.start_visit(db)
+        user = db.execute("SELECT id FROM users WHERE role = %s", (form["role"],)).fetchone()
         return start_session(auth.open_session(db, user["id"]), visit)
+
+
+@app.get("/cleanup")
+def cleanup(request: Request):
+    """Called once a day by the host's scheduler, which sends the secret."""
+    secret = os.environ.get("CRON_SECRET")
+    if not secret or not hmac.compare_digest(request.headers.get("authorization", "").encode(),
+                                             f"Bearer {secret}".encode()):
+        raise NotFound("That page does not exist.")
+    with connect() as db:
+        return {"removed": hosted.remove_expired(db)}
 
 
 @app.post("/logout")
@@ -207,12 +220,12 @@ def bookings(db, actor, where, *args):
 def today_page(request: Request, actor=Depends(signed_in), db=Depends(database)):
     day = str(service.today(db))
     return render(request, "today.html", day=day,
-                  arrivals=bookings(db, actor, "b.state = 'confirmed' AND b.arrival = ?", day),
-                  departures=bookings(db, actor, "b.state = 'checked_in' AND b.departure = ?", day),
-                  overdue=bookings(db, actor, "b.state = 'checked_in' AND b.departure < ?", day),
-                  missed=bookings(db, actor, "b.state = 'confirmed' AND b.arrival < ?", day),
-                  staying=bookings(db, actor, "b.state = 'checked_in' AND b.departure > ?", day),
-                  upcoming=bookings(db, actor, "b.state = 'confirmed' AND b.arrival > ?", day))
+                  arrivals=bookings(db, actor, "b.state = 'confirmed' AND b.arrival = %s", day),
+                  departures=bookings(db, actor, "b.state = 'checked_in' AND b.departure = %s", day),
+                  overdue=bookings(db, actor, "b.state = 'checked_in' AND b.departure < %s", day),
+                  missed=bookings(db, actor, "b.state = 'confirmed' AND b.arrival < %s", day),
+                  staying=bookings(db, actor, "b.state = 'checked_in' AND b.departure > %s", day),
+                  upcoming=bookings(db, actor, "b.state = 'confirmed' AND b.arrival > %s", day))
 
 
 @app.post("/demo-date")
@@ -230,7 +243,7 @@ def search_page(request, db, query, status=200, error=None):
             status, error = exc.status, str(exc)
     day = service.today(db)
     overdue = {r["room_id"] for r in db.execute(
-        "SELECT room_id FROM reservations WHERE state = 'checked_in' AND departure < ?", (str(day),))}
+        "SELECT room_id FROM reservations WHERE state = 'checked_in' AND departure < %s", (str(day),))}
     query = {"arrival": str(day), "departure": str(day + timedelta(days=1)), "party": "1", **query}
     return render(request, "search.html", status, rooms=rooms, query=query, error=error, overdue=overdue)
 
@@ -266,12 +279,12 @@ def book(request: Request, form=Depends(checked_form), actor=Depends(signed_in),
 
 
 def booking_page(request, db, actor, booking_id, status=200, error=None):
-    found = bookings(db, actor, "b.id = ?", booking_id)
+    found = bookings(db, actor, "b.id = %s", booking_id)
     if not found:
         raise NotFound("That booking does not exist.")
     entries = db.execute("SELECT l.*, EXISTS (SELECT 1 FROM ledger x WHERE x.reversal_of = l.id) AS reversed"
-                         " FROM ledger l WHERE reservation_id = ? ORDER BY id", (booking_id,)).fetchall()
-    rooms = db.execute("SELECT * FROM rooms WHERE active = 1 AND capacity >= ? ORDER BY number",
+                         " FROM ledger l WHERE reservation_id = %s ORDER BY id", (booking_id,)).fetchall()
+    rooms = db.execute("SELECT * FROM rooms WHERE active AND capacity >= %s ORDER BY number",
                        (found[0]["party_size"],)).fetchall()
     return render(request, "booking.html", status, booking=found[0], folio=service.folio(db, found[0]),
                   entries=entries, rooms=rooms, day=str(service.today(db)), error=error,
@@ -313,7 +326,7 @@ def change_booking(request: Request, booking_id: int, action: str, form=Depends(
 @app.post("/receipts/{entry_id}/reverse")
 def reverse(entry_id: int, form=Depends(checked_form), actor=Depends(signed_in), db=Depends(database)):
     service.reverse_receipt(db, actor, entry_id, form.get("reason"))
-    row = db.execute("SELECT reservation_id FROM ledger WHERE id = ?", (entry_id,)).fetchone()
+    row = db.execute("SELECT reservation_id FROM ledger WHERE id = %s", (entry_id,)).fetchone()
     return redirect(f"/bookings/{row['reservation_id']}")
 
 
@@ -321,7 +334,7 @@ def reverse(entry_id: int, form=Depends(checked_form), actor=Depends(signed_in),
 def guests_page(request: Request, q: str = "", actor=Depends(signed_in), db=Depends(database)):
     if actor.role == "auditor":
         q = ""  # searching on hidden values would reveal them
-    rows = db.execute("SELECT * FROM guests WHERE instr(lower(display_name), lower(?)) ORDER BY display_name",
+    rows = db.execute("SELECT * FROM guests WHERE strpos(lower(display_name), lower(%s)) > 0 ORDER BY display_name",
                       (q,)) if q else db.execute("SELECT * FROM guests ORDER BY display_name")
     return render(request, "guests.html", guests=[service.guest_view(actor, r) for r in rows], q=q)
 
@@ -349,7 +362,7 @@ def clean(room_id: int, form=Depends(checked_form), actor=Depends(signed_in), db
 def rooms_page(request: Request, actor=Depends(signed_in), db=Depends(database)):
     service.require(actor, "manager")
     blocks = db.execute("SELECT s.*, r.number FROM slots s JOIN rooms r ON r.id = s.room_id"
-                        " WHERE s.kind = 'maintenance' AND s.active = 1 AND s.end > ? ORDER BY s.start",
+                        " WHERE s.kind = 'maintenance' AND s.active AND s.end_date > %s ORDER BY s.start_date",
                         (str(service.today(db)),)).fetchall()
     return render(request, "rooms.html", blocks=blocks,
                   rooms=db.execute("SELECT * FROM rooms ORDER BY number").fetchall())
