@@ -62,6 +62,20 @@ class HostedTests(DatabaseTest):
         self.enter(client, "manager", fresh="yes")
         self.assertIn("Confirmed", client.get("/bookings/2").text)
 
+    def test_the_hangers_follow_the_room_and_hide_names_from_the_auditor(self):
+        client = self.visitor()
+        page = client.get("/").text
+        self.assertIn('class="door leaving"', page)
+        self.assertIn('class="door closed"', page)
+        self.assertIn("Wednesday 10 June 2026", page)
+        client.post("/bookings/1/receipt", data={"csrf": client.csrf, "amount": "2000", "request_key": "k"})
+        client.post("/bookings/1/check-out", data={"csrf": client.csrf})
+        page = client.get("/").text
+        self.assertIn('class="door dirty"', page)
+        self.assertNotIn('class="door leaving"', page)
+        self.enter(client, "auditor")
+        self.assertNotIn("Sample Guest", client.get("/").text)
+
     def test_a_new_visitor_does_not_hold_up_the_next(self):
         def seed(*args):
             with connect() as other:

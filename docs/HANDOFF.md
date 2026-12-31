@@ -4,7 +4,7 @@
 
 **Layout:** `run.py` (commands), `src/staydesk/` with `service.py` (all booking rules), `web.py` (pages and forms), `auth.py`, `db.py`, `hosted.py` (public visitors), `demo.py` (demo data), `cli.py`, `migrations/`, `templates/`.
 
-**Look:** neutral surfaces, thin borders and tinted status labels, modelled on the ReUI component library (reui.io). None of its code is used. Light and dark follow the system setting.
+**Look:** a coral hotel corridor, with slanted Shrikhand lettering. Each room is a door hanger whose colour and words give its state, and each stay is a ribbon across seven nights. All of it is in `style.css` and the templates. There is one colour scheme, not a dark one. Fonts load from Google Fonts, with a system font as the fallback.
 
 **Run and test:** see the README. The local log is `var/events.log`.
 
@@ -18,4 +18,4 @@
 
 **Done:** H01 to H10. **Open:** the list at the end of [REQUIREMENTS.md](REQUIREMENTS.md).
 
-**Latest interface checks:** [Desktop, phone and dark mode](UI_VERIFICATION.md), with updated screenshots.
+**Latest interface checks:** [Desktop and phone](UI_VERIFICATION.md), with updated screenshots.

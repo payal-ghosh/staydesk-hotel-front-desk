@@ -6,7 +6,7 @@ import json
 import logging
 import os
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import psycopg
@@ -33,6 +33,7 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(HERE / "templates")
 templates.env.filters["rupees"] = service.rupees
 templates.env.filters["words"] = lambda text: text.replace("_", " ").capitalize()
+templates.env.filters["day"] = lambda day: "{0:%A} {0.day} {0:%B %Y}".format(date.fromisoformat(day))
 templates.env.filters["utc"] = lambda stamp: stamp[:16].replace("T", " ") + " UTC"
 
 
@@ -96,7 +97,8 @@ async def around_request(request: Request, call_next):
     if request.method == "POST":
         record(request, response.status_code)
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com;"
+        " frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers.setdefault("Cache-Control", "no-store")
@@ -216,15 +218,44 @@ def bookings(db, actor, where, *args):
             for r in db.execute(f"{BOOKINGS} WHERE {where} ORDER BY b.arrival, r.number", args)]
 
 
+def doors(db, lists):
+    """What the hanger on each door says, most urgent first."""
+    guests = {b["room_id"]: (state, b) for state, rows in lists.items() for b in reversed(rows)}
+    closed = {b["room_id"]: b["end_date"] for b in db.execute(
+        "SELECT * FROM slots WHERE kind = 'maintenance' AND active AND start_date <= %s AND end_date > %s",
+        (str(service.today(db)),) * 2)}
+    for room in db.execute("SELECT * FROM rooms WHERE active ORDER BY number").fetchall():
+        state, booking = guests.get(room["id"], ("free", None))
+        if state in ("free", "arriving"):
+            state = "dirty" if room["cleaning_state"] == "dirty" else "closed" if room["id"] in closed else state
+        yield {**room, "state": state, "booking": booking, "until": closed.get(room["id"])}
+
+
+def nights(db, actor, days):
+    """Stays and closures that touch these days, with the days they start and end counted from the first."""
+    first = days[0]
+    for slot in db.execute("SELECT s.*, b.state, g.display_name, g.contact FROM slots s"
+                           " LEFT JOIN reservations b ON b.id = s.reservation_id LEFT JOIN guests g ON g.id = b.guest_id"
+                           " WHERE s.active AND s.start_date < %s AND s.end_date > %s ORDER BY s.start_date",
+                           (str(days[-1] + timedelta(days=1)), str(first))).fetchall():
+        start, end = ((date.fromisoformat(slot[edge]) - first).days for edge in ("start_date", "end_date"))
+        name = service.guest_view(actor, slot)["display_name"] if slot["reservation_id"] else "Closed"
+        yield {"room_id": slot["room_id"], "start": max(start, 0), "end": min(end, len(days)), "name": name,
+               "tone": {None: "shut", "confirmed": "coming"}.get(slot["state"], "stay")}
+
+
 @app.get("/")
 def today_page(request: Request, actor=Depends(signed_in), db=Depends(database)):
     day = str(service.today(db))
-    return render(request, "today.html", day=day,
-                  arrivals=bookings(db, actor, "b.state = 'confirmed' AND b.arrival = %s", day),
-                  departures=bookings(db, actor, "b.state = 'checked_in' AND b.departure = %s", day),
-                  overdue=bookings(db, actor, "b.state = 'checked_in' AND b.departure < %s", day),
+    # A guest who is in the room outranks one who is arriving, so the in-house lists come last.
+    lists = {"arriving": bookings(db, actor, "b.state = 'confirmed' AND b.arrival = %s", day),
+             "staying": bookings(db, actor, "b.state = 'checked_in' AND b.departure > %s", day),
+             "leaving": bookings(db, actor, "b.state = 'checked_in' AND b.departure = %s", day),
+             "overdue": bookings(db, actor, "b.state = 'checked_in' AND b.departure < %s", day)}
+    days = [service.today(db) + timedelta(days=n) for n in range(-2, 5)]
+    return render(request, "today.html", day=day, **lists, days=days,
+                  doors=list(doors(db, lists)), nights=list(nights(db, actor, days)),
                   missed=bookings(db, actor, "b.state = 'confirmed' AND b.arrival < %s", day),
-                  staying=bookings(db, actor, "b.state = 'checked_in' AND b.departure > %s", day),
                   upcoming=bookings(db, actor, "b.state = 'confirmed' AND b.arrival > %s", day))
 
 

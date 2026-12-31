@@ -70,4 +70,4 @@ Supabase pauses a free project after a week without activity. This setup runs at
 - Sellable nights use the rooms in use today, because past changes to that setting are not stored by date.
 - `serve` has no sign-in rate limit and sends cookies over plain HTTP. Do not expose it beyond this computer; the public version above is for that.
 
-**Latest interface checks:** [Desktop, phone and dark mode](docs/UI_VERIFICATION.md), with updated screenshots.
+**Latest interface checks:** [Desktop and phone](docs/UI_VERIFICATION.md), with updated screenshots.

@@ -2,17 +2,27 @@
 {% from "booking_list.html" import booking_list %}
 {% block title %}Today{% endblock %}
 {% block main %}
-<h1>{{ day }}</h1>
-<p class="quiet">Today's arrivals, departures and room handovers.</p>
-<div class="summary-grid" aria-label="Today's overview">
-  <dl><dt>Arriving today</dt><dd>{{ arrivals|length }}</dd></dl>
-  <dl><dt>Leaving today</dt><dd>{{ departures|length }}</dd></dl>
-  <dl><dt>Overdue departures</dt><dd>{{ overdue|length }}</dd></dl>
-</div>
+{% set says = {'free': 'Free', 'arriving': 'Arriving today', 'staying': 'Guest in', 'leaving': 'Leaving today',
+  'overdue': 'Overdue', 'dirty': 'Needs cleaning', 'closed': 'Closed'} %}
+<h1>{{ day|day }}</h1>
+<ul class="doors" aria-label="Rooms today">{% for d in doors %}
+  <li class="door {{ d.state }}"><b>{{ d.number }}</b><strong>{{ says[d.state] }}</strong>
+    <span>{% if d.booking %}{{ d.booking.display_name }}{% elif d.state == 'closed' %}until {{ d.until }}{% else %}{{ d.type }}, holds {{ d.capacity }}{% endif %}</span></li>{% endfor %}
+</ul>
+<h2>Seven nights</h2>
+<div class="nights" tabindex="0" role="region" aria-label="Stays by room and night. The lists below hold the same bookings.">
+<svg viewBox="0 0 1000 {{ 40 + 56 * doors|length }}" aria-hidden="true">
+  <rect class="now" x="350" y="0" width="130" height="{{ 40 + 56 * doors|length }}" rx="10"/>
+  {% for d in days %}<text x="{{ 100 + 130 * loop.index0 }}" y="24">{{ d.strftime('%a') }} {{ d.day }}</text>
+  <line x1="{{ 90 + 130 * loop.index0 }}" x2="{{ 90 + 130 * loop.index0 }}" y1="36" y2="{{ 40 + 56 * doors|length }}"/>{% endfor %}
+  {% for d in doors %}{% set y = 44 + 56 * loop.index0 %}<text class="number" x="0" y="{{ y + 32 }}">{{ d.number }}</text>
+  {% for n in nights if n.room_id == d.id %}{% set w = 130 * (n.end - n.start) - 6 %}
+  <svg class="{{ n.tone }}" x="{{ 93 + 130 * n.start }}" y="{{ y }}" width="{{ w }}" height="46"><path d="M0 0H{{ w }}L{{ w - 14 }} 23L{{ w }} 46H0Z"/><text x="12" y="29">{{ n.name }}</text></svg>{% endfor %}{% endfor %}
+</svg></div>
 {% if overdue %}<div class="alert">{{ booking_list("Overdue departures", overdue, "") }}
   <p>The next guest cannot check in to these rooms until a manager records a late checkout.</p></div>{% endif %}
-{{ booking_list("Arriving", arrivals, "Nobody is due to arrive today.") }}
-{{ booking_list("Leaving", departures, "Nobody is due to leave today.") }}
+{{ booking_list("Arriving", arriving, "Nobody is due to arrive today.") }}
+{{ booking_list("Leaving", leaving, "Nobody is due to leave today.") }}
 {% if missed %}{{ booking_list("Missed arrivals", missed, "") }}{% endif %}
 {{ booking_list("Staying on", staying, "No other guests are in the hotel.") }}
 {{ booking_list("Coming up", upcoming, "No later bookings yet.") }}
