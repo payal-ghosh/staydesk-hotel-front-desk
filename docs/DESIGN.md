@@ -13,7 +13,7 @@ erDiagram
     USERS ||--o{ SESSIONS : opens
 ```
 
-The schema is `src/staydesk/migrations/0001_initial.sql`. To change it, add the next numbered file; never edit one that has been applied. `python run.py migrate` applies pending files, each in its own transaction, and records them in `schema_migrations`. Copy the database file first: there are no down migrations.
+The schema is `src/staydesk/migrations/0001_initial.sql`. To change it, add the next numbered file; never edit one that has been applied. `python run.py migrate` applies pending files, in one transaction, and records them in `schema_migrations`. Back up the database first: there are no down migrations.
 
 ## Booking states
 

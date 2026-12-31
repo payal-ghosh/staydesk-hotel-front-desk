@@ -1,93 +1,81 @@
-"""Public demo mode: each visitor works on a private, temporary copy of the demo data."""
+"""Public demo mode: each visitor works in a private, temporary schema."""
 import hashlib
-import os
 import secrets
-import shutil
-import time
-from collections import deque
-from dataclasses import dataclass, field
-from pathlib import Path
-from threading import Lock
 
-IDLE_SECONDS = 60 * 60
+from .db import SHARED, drop, migrate, prepare
+from .demo import seed
+
+IDLE = "1 hour"
 MAX_VISITS = 100
 NEW_VISITS_PER_MINUTE = 20
 CHANGES_PER_MINUTE = 60
-MAX_DATABASE_BYTES = 5 * 1024 * 1024
+MAX_SCHEMA_BYTES = 3 * 1024 * 1024
 
 
 class Busy(Exception):
     """A limit was reached. The visitor can try again shortly."""
 
 
-@dataclass
-class Visit:
-    path: Path
-    seen: float
-    changes: deque = field(default_factory=deque)
+def _hash(token):
+    return hashlib.sha256((token or "").encode()).hexdigest()
 
 
-def _within_limit(times, limit, now):
-    while times and times[0] <= now - 60:
-        times.popleft()
-    if len(times) >= limit:
+def _schema(token_hash):
+    return f"visit_{token_hash[:32]}"
+
+
+def open_visit(db, token, change):
+    """Point db at the visitor's schema. False if the visit is unknown or has expired."""
+    if not token:
         return False
-    times.append(now)
+    visit = db.execute(
+        f"UPDATE {SHARED}.visits SET seen = now(),"
+        " minute = CASE WHEN minute < now() - interval '1 minute' THEN now() ELSE minute END,"
+        " changes = CASE WHEN minute < now() - interval '1 minute' THEN 0 ELSE changes END + %s"
+        " WHERE token_hash = %s AND seen > now() - %s::interval RETURNING changes",
+        (int(change), _hash(token), IDLE)).fetchone()
+    if not visit:
+        return False
+    db.schema = _schema(_hash(token))
+    if change and (visit["changes"] > CHANGES_PER_MINUTE or _size(db) > MAX_SCHEMA_BYTES):
+        raise Busy
     return True
 
 
-class Visits:
-    """Copies of a template database, one folder for each visitor.
+def _size(db):
+    return db.execute("SELECT COALESCE(SUM(pg_total_relation_size(oid)), 0)::BIGINT AS bytes FROM pg_class"
+                      " WHERE relnamespace = to_regnamespace(%s) AND relkind = 'r'", (db.schema,)).fetchone()["bytes"]
 
-    ponytail: kept in memory, so it needs a single server process. Move it to a shared store to run more.
-    """
 
-    def __init__(self, folder, template, clock=time.monotonic):
-        self.folder, self.template, self.clock = Path(folder), Path(template), clock
-        self.visits, self.started, self.lock = {}, deque(), Lock()
-        shutil.rmtree(self.folder, ignore_errors=True)  # copies left by an earlier process have no owner
-        self.folder.mkdir(parents=True)
+def start_visit(db):
+    """Build a fresh copy of the demo, point db at it and return the token that opens it."""
+    remove_expired(db)
+    token = secrets.token_urlsafe(32)
+    with db.transaction():  # holds the shared lock, so two new visitors cannot both take the last place
+        visits = db.execute("SELECT COUNT(*) AS live, COUNT(*) FILTER (WHERE started > now() - interval '1 minute')"
+                            " AS recent FROM visits").fetchone()
+        if visits["live"] >= MAX_VISITS or visits["recent"] >= NEW_VISITS_PER_MINUTE:
+            raise Busy
+        db.execute("INSERT INTO visits (token_hash) VALUES (%s)", (_hash(token),))
+    db.schema = _schema(_hash(token))
+    with db.transaction():  # outside the shared lock, so visitors arriving together do not queue
+        migrate(db)
+        seed(db, secrets.token_urlsafe(32))  # nobody is told this password, and sign-in with one is off
+    return token
 
-    def _remove_expired(self, now):
-        for key in [k for k, v in self.visits.items() if v.seen <= now - IDLE_SECONDS]:
-            shutil.rmtree(self.visits.pop(key).path.parent, ignore_errors=True)
 
-    @staticmethod
-    def _key(token):
-        return hashlib.sha256((token or "").encode()).hexdigest()
-
-    def path(self, token):
-        """The visitor's database, or None if the visit is unknown or has expired."""
-        with self.lock:
-            now = self.clock()
-            self._remove_expired(now)
-            visit = self.visits.get(self._key(token))
-            if visit is None:
-                return None
-            visit.seen = now
-            return visit.path
-
-    def start(self):
-        """Make a fresh copy and return the token that opens it."""
-        with self.lock:
-            now = self.clock()
-            self._remove_expired(now)
-            if len(self.visits) >= MAX_VISITS or not _within_limit(self.started, NEW_VISITS_PER_MINUTE, now):
-                raise Busy
-            token = secrets.token_urlsafe(32)
-            key = self._key(token)
-            path = self.folder / key / "demo.db"
-            path.parent.mkdir()
-            shutil.copyfile(self.template, path)
-            self.visits[key] = Visit(path, now)
-            return token
-
-    def check_change(self, token):
-        """Refuse a visitor who sends too many changes or has filled their copy."""
-        with self.lock:
-            visit = self.visits.get(self._key(token))
-            if visit is None:
-                return
-            size = sum(os.path.getsize(f) for f in visit.path.parent.glob("demo.db*"))
-            if size > MAX_DATABASE_BYTES or not _within_limit(visit.changes, CHANGES_PER_MINUTE, self.clock()):
-                raise Busy
+def remove_expired(db):
+    """Delete the schemas of visitors who left. Returns how many. Leaves db in the shared schema."""
+    db.schema = SHARED
+    with db.transaction():
+        prepare(db)
+        db.execute("CREATE TABLE IF NOT EXISTS visits (token_hash TEXT PRIMARY KEY,"
+                   " started TIMESTAMPTZ NOT NULL DEFAULT now(), seen TIMESTAMPTZ NOT NULL DEFAULT now(),"
+                   " minute TIMESTAMPTZ NOT NULL DEFAULT now(), changes INTEGER NOT NULL DEFAULT 0)")
+        expired = db.execute("DELETE FROM visits WHERE seen <= now() - %s::interval RETURNING token_hash",
+                             (IDLE,)).fetchall()
+        for visit in expired:
+            db.schema = _schema(visit["token_hash"])
+            drop(db)
+        db.schema = SHARED
+    return len(expired)

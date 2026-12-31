@@ -1,14 +1,14 @@
-"""H01 to H08 and H10 against a real database file."""
-import sqlite3
-import tempfile
+"""H01 to H08 and H10 against a real database."""
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from threading import Barrier
 
+from psycopg import errors
+
+from tests.support import DatabaseTest
 from staydesk import service
-from staydesk.cli import reset, seed
-from staydesk.db import connect, migrate
+from staydesk.db import connect, drop, migrate
+from staydesk.demo import seed
 from staydesk.service import Actor, Conflict, Forbidden, Invalid
 
 DESK = Actor("reception", "reception", "test")
@@ -16,15 +16,9 @@ MANAGER = Actor("manager", "manager", "test")
 AUDITOR = Actor("auditor", "auditor", "test")
 
 
-class RuleTests(unittest.TestCase):
+class RuleTests(DatabaseTest):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / "test.db"
-        migrate(self.path)
-        connection = connect(self.path)
-        self.db = connection.__enter__()
-        self.addCleanup(connection.__exit__, None, None, None)
+        super().setUp()
         self.on("2026-06-10")
         self.room = service.save_room(self.db, MANAGER, "1", "Double", 2, "1500")
         self.guest = service.add_guest(self.db, DESK, "Sample Guest", "guest@example.com")
@@ -40,13 +34,13 @@ class RuleTests(unittest.TestCase):
                                       key or f"key-{self.keys}", nights * 150000 if total is None else total)[0]
 
     def row(self, table, identity):
-        return self.db.execute(f"SELECT * FROM {table} WHERE id = ?", (identity,)).fetchone()
+        return self.db.execute(f"SELECT * FROM {table} WHERE id = %s", (identity,)).fetchone()
 
     def count(self, table):
-        return self.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        return self.value(f"SELECT COUNT(*) FROM {table}")
 
     def events(self, action):
-        return self.db.execute("SELECT * FROM audit WHERE action = ?", (action,)).fetchall()
+        return self.db.execute("SELECT * FROM audit WHERE action = %s", (action,)).fetchall()
 
     def settle(self, booking):
         balance = service.folio(self.db, self.row("reservations", booking))["balance"]
@@ -80,7 +74,7 @@ class RuleTests(unittest.TestCase):
             gate = Barrier(2)
 
             def client(name):
-                with connect(self.path) as db:
+                with connect(self.schema) as db:
                     gate.wait()
                     try:
                         return self.book(day, f"2026-07-{attempt + 11}", key=f"{name}-{attempt}", db=db)
@@ -95,8 +89,8 @@ class RuleTests(unittest.TestCase):
 
     def test_H02_database_itself_rejects_an_overlap(self):
         self.book()
-        with self.assertRaisesRegex(sqlite3.IntegrityError, "slot_overlap"):
-            self.db.execute("INSERT INTO slots (room_id, start, end, kind) VALUES (?,'2026-06-11','2026-06-13','maintenance')",
+        with self.assertRaises(errors.ExclusionViolation):
+            self.db.execute("INSERT INTO slots (room_id, start_date, end_date, kind) VALUES (%s,'2026-06-11','2026-06-13','maintenance')",
                             (self.room,))
 
     def test_H02_retry_and_reused_key(self):
@@ -127,8 +121,8 @@ class RuleTests(unittest.TestCase):
             service.amend_booking(self.db, DESK, booking, 1, self.room, "2026-06-15", "2026-06-17", 300000)
         with self.assertRaises(service.PriceUnconfirmed):
             service.amend_booking(self.db, DESK, booking, 1, self.room, "2026-06-10", "2026-06-13")
-        slot = self.db.execute("SELECT * FROM slots WHERE reservation_id = ?", (booking,)).fetchone()
-        self.assertEqual((slot["start"], slot["end"]), ("2026-06-10", "2026-06-12"))
+        slot = self.db.execute("SELECT * FROM slots WHERE reservation_id = %s", (booking,)).fetchone()
+        self.assertEqual((slot["start_date"], slot["end_date"]), ("2026-06-10", "2026-06-12"))
         self.assertEqual(self.row("reservations", booking)["version"], 1)
 
     def test_H03_no_changes_after_check_in_or_below_receipts(self):
@@ -183,7 +177,7 @@ class RuleTests(unittest.TestCase):
             service.reverse_receipt(self.db, MANAGER, receipt, "Again")
         for table in ("ledger", "audit"):
             for sql in (f"DELETE FROM {table}", f"UPDATE {table} SET actor = 'x'"):
-                with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+                with self.assertRaisesRegex(errors.RaiseException, "append-only"):
                     self.db.execute(sql)
 
     def test_H06_money_blocks_cancel_no_show_and_checkout(self):
@@ -269,15 +263,13 @@ class RuleTests(unittest.TestCase):
                 service.add_guest(self.db, DESK, "Name", contact)
 
     def test_C01_migrations_and_demo_repeat_cleanly(self):
-        self.assertEqual(migrate(self.path), [])
-        path, counts = self.path.with_name("demo.db"), []
+        self.assertEqual(migrate(self.db), [])
+        counts = []
         for _ in range(2):
-            reset(path)
-            migrate(path)
-            seed(path, "test-only")
-            with connect(path) as db:
-                counts.append([db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                               for t in ("rooms", "guests", "reservations", "slots", "ledger", "audit")])
+            drop(self.db)
+            migrate(self.db)
+            seed(self.db, "test-only")
+            counts.append([self.count(t) for t in ("rooms", "guests", "reservations", "slots", "ledger", "audit")])
         self.assertEqual(counts[0], counts[1])
         self.assertEqual(counts[0][:5], [5, 2, 2, 3, 1])
 

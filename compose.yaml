@@ -1,0 +1,15 @@
+# A local PostgreSQL server for StayDesk, reachable from this computer only.
+name: staydesk
+services:
+  database:
+    image: postgres:17-alpine
+    ports: ["127.0.0.1:5512:5432"]
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:  # over TCP, because the server restarts once while it sets itself up
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      retries: 60
+    volumes: ["data:/var/lib/postgresql/data"]
+volumes:
+  data:
