@@ -1,6 +1,6 @@
 # StayDesk
 
-[Watch the StayDesk demo](https://payal-ghosh.github.io/staydesk-hotel-front-desk/)
+[Try StayDesk](https://payal-staydesk.vercel.app) or [watch the StayDesk demo](https://payal-ghosh.github.io/staydesk-hotel-front-desk/)
 
 StayDesk is a front desk for one small hotel. Reception can find a room, book it, check the guest in, record a mock receipt and check them out. A manager also looks after rooms, blocks, reversals and the report. An auditor can read everything with guest details masked, and change nothing.
 

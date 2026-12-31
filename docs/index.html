@@ -18,6 +18,7 @@
   dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem 2rem; margin: 1.1rem 0 0; }
   dt { font-size: .85rem; font-weight: 500; color: var(--quiet); } dd { margin: 0; }
   .note { padding: .9rem 1.1rem; border-radius: .875rem; background: var(--muted); max-width: none; }
+  .try a { display: inline-block; margin-right: .75rem; padding: .55rem 1.1rem; border-radius: .625rem; background: var(--foreground); color: var(--background); text-decoration: none; }
   footer { margin-top: 4rem; padding-top: 1.25rem; border-top: 1px solid var(--border); color: var(--quiet); font-size: .9rem; }
 </style>
 </head>
@@ -28,10 +29,11 @@
   <p class="note">This is a prototype running on made-up data. No business uses it.</p>
 </header>
 <main>
+  <p class="try"><a href="https://payal-staydesk.vercel.app">Try StayDesk</a> No password needed: pick a role. Your changes are yours alone and are deleted after an hour away.</p>
   <video controls muted playsinline preload="none" poster="demo.jpg" src="demo.mp4" aria-label="StayDesk screen recording: check-in refused while the room is occupied, payment, checkout, cleaning, then a successful check-in"></video>
   <dl>
     <div><dt>Worth noticing</dt><dd>The database itself refuses a double booking, even when two people confirm the same room at once.</dd></div>
-    <div><dt>Built with</dt><dd>Python, FastAPI, SQLite. <a href="https://github.com/payal-ghosh/staydesk-hotel-front-desk">See the code</a></dd></div>
+    <div><dt>Built with</dt><dd>Python, FastAPI, PostgreSQL. <a href="https://github.com/payal-ghosh/staydesk-hotel-front-desk/tree/work/serverless">See the code</a></dd></div>
     <div><dt>Limits</dt><dd>One property and one room per booking. Receipts are simulated.</dd></div>
   </dl>
 </main>

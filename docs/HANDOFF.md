@@ -1,6 +1,6 @@
 # Handoff
 
-**What it is:** a single-hotel front desk demo. Python, FastAPI, Jinja, SQLite. Nothing is deployed.
+**What it is:** a single-hotel front desk demo. Python, FastAPI, Jinja, SQLite. The app is live at https://payal-staydesk.vercel.app, from the `work/serverless` branch.
 
 **Layout:** `run.py` (commands), `src/staydesk/` with `service.py` (all booking rules), `web.py` (pages and forms), `auth.py`, `db.py`, `cli.py` (demo data, server), `migrations/`, `templates/`.
 
