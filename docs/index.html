@@ -3,42 +3,77 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StayDesk demo: hotel front desk</title>
+<title>StayDesk: hotel front desk</title>
 <meta name="description" content="Takes a guest from booking to checkout, with housekeeping, a folio and a manager's report.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;700;800&amp;family=Shrikhand&amp;display=swap">
 <style>
-  :root { color-scheme: light dark; --background: #fff; --foreground: #0a0a0a; --muted: #f5f5f5; --quiet: #636363; --border: #e5e5e5; --ring: #2563eb; }
-  @media (prefers-color-scheme: dark) { :root { --background: #0a0a0a; --foreground: #fafafa; --muted: #1c1c1c; --quiet: #a3a3a3; --border: #2b2b2b; --ring: #60a5fa; } }
-  * { box-sizing: border-box; }
-  body { margin: 0 auto; max-width: 66rem; padding: 2.5rem 1.25rem; font: 16px/1.6 Inter, "Segoe UI", system-ui, sans-serif; color: var(--foreground); background: var(--background); }
-  h1 { font-size: 2rem; font-weight: 600; line-height: 1.2; letter-spacing: -.03em; margin: 0 0 .75rem; }
-  p { max-width: 42rem; margin: .4rem 0 1rem; }
-  a { color: inherit; font-weight: 500; text-underline-offset: 3px; }
-  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-  video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 1px solid var(--border); border-radius: .875rem; background: var(--muted); }
-  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem 2rem; margin: 1.1rem 0 0; }
-  dt { font-size: .85rem; font-weight: 500; color: var(--quiet); } dd { margin: 0; }
-  .note { padding: .9rem 1.1rem; border-radius: .875rem; background: var(--muted); max-width: none; }
-  .try a { display: inline-block; margin-right: .75rem; padding: .55rem 1.1rem; border-radius: .625rem; background: var(--foreground); color: var(--background); text-decoration: none; }
-  footer { margin-top: 4rem; padding-top: 1.25rem; border-top: 1px solid var(--border); color: var(--quiet); font-size: .9rem; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, p, dl, dd, ul { margin: 0; }
+h1 { text-wrap: balance; }
+img, svg, video { display: block; width: 100%; height: auto; }
+video { aspect-ratio: 16 / 9; }
+a { color: inherit; }
+.wide { max-width: 74rem; margin: 0 auto; padding: 0 clamp(1.1rem, 4vw, 3rem); }
+.try { display: inline-block; text-decoration: none; transition: translate 160ms; }
+.try:hover { translate: 0 -3px; }
+:focus-visible { outline: 4px solid var(--ring); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { .try { transition: none; } .try:hover { translate: none; } }
+body { --ring: #3a1230; --display: Shrikhand, Georgia, serif; color: #3a1230; background: #ff7f66; font: 1.15rem/1.55 "Nunito Sans", "Segoe UI", sans-serif; }
+h1, .try, dt, .name { font-family: var(--display); font-weight: 400; }
+.name { font-size: 1.6rem; }
+h1 { max-width: 13ch; margin: .25em 0 0; font-size: clamp(2.9rem, 8vw, 6.4rem); line-height: 1; }
+.top { padding-top: 2.2rem; }
+.lead { display: grid; grid-template-columns: 1fr auto; gap: 1rem 3rem; align-items: end; margin-top: 1.5rem; }
+.lead > p { max-width: 34rem; }
+.lead div { max-width: 24rem; font-size: 1rem; }
+.try { margin-bottom: .6rem; padding: .7rem 1.8rem; border-radius: 1rem; color: #fff; background: #3a1230; font-size: 1.5rem; }
+.room { padding: 3.5rem 0; background: #ffe9e0; }
+video { border-radius: 1.6rem; box-shadow: 1rem 1rem 0 #ffd23f, 2rem 2rem 0 #0b6e69; width: calc(100% - 2rem); }
+dl { margin-top: 5rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem 3rem; }
+dl div:nth-child(2) { margin-top: 2.5rem; }
+dt { font-size: 1.7rem; }
+footer.wide { padding-top: 1.5rem; padding-bottom: 2.5rem; font-size: .95rem; }
+@media (max-width: 50rem) { .lead, dl { grid-template-columns: 1fr; } dl div:nth-child(2) { margin: 0; } }
+/* Door hangers */
+.doors { list-style: none; margin: 1.5rem 0 2.5rem; padding: 0; display: grid; gap: 1.5rem 1.1rem; grid-template-columns: repeat(auto-fill, minmax(min(9.2rem, 44%), 1fr)); }
+.door { position: relative; padding: 6.6rem .75rem 1.4rem; text-align: center; border-radius: 1.3rem; transform: rotate(-2deg);
+  color: #fff; background: radial-gradient(circle at 50% 3.6rem, transparent 2.1rem, var(--door) 2.15rem); --door: #0b6e69; }
+.door:nth-child(3n + 2) { transform: rotate(1.8deg) translateY(.5rem); }
+.door:nth-child(3n) { transform: rotate(-.8deg); }
+.door::before { content: ""; position: absolute; left: 50%; top: 1.1rem; width: 2.1rem; height: 2.1rem; margin-left: -1.05rem; border-radius: 50%; background: #ffd9c7; box-shadow: 0 -2.4rem 0 -.45rem #8f2f1f; }
+.door b { display: block; font: 400 2.5rem/1 var(--display); }
+.door strong { display: block; margin: .5rem 0 .2rem; font-size: 1.02rem; font-weight: 800; }
+.door span { display: block; font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
+.door form { margin-top: .7rem; }
+.door button { padding: .35rem .7rem; }
+.door.leaving, .door.dirty { --door: #ffd23f; color: #3a1230; }
+.door.arriving, .door.staying { --door: #ffc9dc; color: #3a1230; }
+.door.overdue { --door: #9c1230; }
+.door.closed { --door: #3a1230; }
+
+.doors { margin: 2.6rem 0 3.5rem; }
+@media (min-width: 50.01rem) { .doors { grid-template-columns: repeat(5, 1fr); } }
 </style>
 </head>
 <body>
-<header>
-  <h1>StayDesk: hotel front desk</h1>
-  <p>Takes a guest from booking to checkout, with housekeeping, a folio and a manager's report.</p>
-  <p class="note">This is a prototype running on made-up data. No business uses it.</p>
+<header class="wide top">
+  <p class="name">StayDesk</p><h1>Who’s in room 102 tonight?</h1>
+  <div class="lead"><p>StayDesk is a hotel front desk. It takes a guest from booking to checkout, with cleaning, the bill and a manager’s report.</p>
+  <div><a class="try" href="https://payal-staydesk.vercel.app">Try StayDesk</a><p>No password needed: pick a role. Your changes are yours alone and are deleted after an hour away.</p></div></div>
+  <ul class="doors" aria-label="Sample rooms"><li class="door free"><b>101</b><strong>Free</strong><span>Standard, holds 2</span></li><li class="door leaving"><b>102</b><strong>Leaving today</strong><span>Sample Guest One</span></li><li class="door free"><b>103</b><strong>Free</strong><span>Family, holds 3</span></li><li class="door free"><b>104</b><strong>Free</strong><span>Suite, holds 4</span></li><li class="door closed"><b>105</b><strong>Closed</strong><span>until 12 June</span></li></ul>
 </header>
-<main>
-  <p class="try"><a href="https://payal-staydesk.vercel.app">Try StayDesk</a> No password needed: pick a role. Your changes are yours alone and are deleted after an hour away.</p>
-  <video controls muted playsinline preload="none" poster="demo.jpg" src="demo.mp4" aria-label="StayDesk screen recording: check-in refused while the room is occupied, payment, checkout, cleaning, then a successful check-in"></video>
-  <dl>
-    <div><dt>Worth noticing</dt><dd>The database itself refuses a double booking, even when two people confirm the same room at once.</dd></div>
-    <div><dt>Built with</dt><dd>Python, FastAPI, PostgreSQL. <a href="https://github.com/payal-ghosh/staydesk-hotel-front-desk/tree/work/serverless">See the code</a></dd></div>
-    <div><dt>Limits</dt><dd>One property and one room per booking. Receipts are simulated.</dd></div>
-  </dl>
-</main>
-<footer>
-  <p>Silent screen recording, made on <time datetime="2026-12-29">29 December 2026</time>. Built with AI assistance.</p>
+<main class="room"><div class="wide">
+<video controls muted playsinline preload="none" poster="demo.jpg" src="demo.mp4" aria-label="StayDesk screen recording: check-in refused while the room is occupied, payment, checkout, cleaning, then a successful check-in and the week of stays"></video>
+<dl>
+  <div><dt>Worth noticing</dt><dd>The database itself refuses a double booking, even when two people confirm the same room at once.</dd></div>
+  <div><dt>Built with</dt><dd>Python, FastAPI, PostgreSQL. <a href="https://github.com/payal-ghosh/staydesk-hotel-front-desk/tree/work/serverless">See the code</a></dd></div>
+  <div><dt>Limits</dt><dd>One property and one room per booking. Receipts are simulated.</dd></div>
+</dl>
+</div></main>
+<footer class="wide">
+  <p>A prototype running on made-up data. No business uses it. Silent screen recording, made on <time datetime="2026-12-31">31 December 2026</time>. Built with AI assistance.</p>
   <p>© 2026 payal-ghosh. All rights reserved.</p>
 </footer>
 </body>
