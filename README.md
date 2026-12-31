@@ -1,6 +1,6 @@
 # StayDesk
 
-[Watch the StayDesk demo](https://payal-ghosh.github.io/staydesk-hotel-front-desk/)
+[Try StayDesk](https://payal-staydesk.vercel.app) or [watch the StayDesk demo](https://payal-ghosh.github.io/staydesk-hotel-front-desk/)
 
 StayDesk is a front desk for one small hotel. Reception can find a room, book it, check the guest in, record a mock receipt and check them out. A manager also looks after rooms, blocks, reversals and the report. An auditor can read everything with guest details masked, and change nothing.
 
@@ -62,7 +62,7 @@ python -m unittest
 2. In Vercel, import this repository and add two environment variables: `STAYDESK_DATABASE_URL`, the *transaction pooler* connection string, and `CRON_SECRET`, a random string of at least 16 characters.
 3. Deploy. The first visitor creates the tables.
 
-Supabase pauses a free project after a week without activity. This setup has not been tested online yet.
+Supabase pauses a free project after a week without activity. This setup runs at https://payal-staydesk.vercel.app.
 
 ## Limitations
 
