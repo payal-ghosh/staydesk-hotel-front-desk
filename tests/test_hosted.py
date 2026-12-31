@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from tests.support import DatabaseTest
 from staydesk import hosted
-from staydesk.db import SHARED
+from staydesk.db import SHARED, connect
 from staydesk.hosted import Busy
 from staydesk.web import app
 
@@ -61,6 +61,17 @@ class HostedTests(DatabaseTest):
         self.assertEqual(self.cancel(client).status_code, 403)
         self.enter(client, "manager", fresh="yes")
         self.assertIn("Confirmed", client.get("/bookings/2").text)
+
+    def test_a_new_visitor_does_not_hold_up_the_next(self):
+        def seed(*args):
+            with connect() as other:
+                lock = "SELECT pg_try_advisory_xact_lock(hashtextextended(%s, 0)) AS free"
+                free.append(other.execute(lock, (SHARED,)).fetchone()["free"])
+            return real_seed(*args)
+        free, real_seed = [], hosted.seed
+        with patch.object(hosted, "seed", seed):
+            self.visitor()
+        self.assertEqual(free, [True])
 
     def test_nothing_opens_without_choosing_a_role(self):
         client = TestClient(app, base_url="https://demo.example")

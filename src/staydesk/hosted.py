@@ -57,7 +57,8 @@ def start_visit(db):
         if visits["live"] >= MAX_VISITS or visits["recent"] >= NEW_VISITS_PER_MINUTE:
             raise Busy
         db.execute("INSERT INTO visits (token_hash) VALUES (%s)", (_hash(token),))
-        db.schema = _schema(_hash(token))
+    db.schema = _schema(_hash(token))
+    with db.transaction():  # outside the shared lock, so visitors arriving together do not queue
         migrate(db)
         seed(db, secrets.token_urlsafe(32))  # nobody is told this password, and sign-in with one is off
     return token
