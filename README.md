@@ -58,7 +58,7 @@ python -m unittest
 
 `vercel.json` and `app.py` run a version meant for strangers on Vercel, with the data in Supabase. Visitors choose a role instead of typing a password. Each one gets a separate copy of the made-up data in its own database schema, deleted after an hour away. Cookies need HTTPS, and there are limits on visitors, changes and stored data. To preview it on this computer, run `python run.py serve --public`.
 
-1. In Supabase, create a project in Mumbai, the region set in `vercel.json`. Turn its Data API off; the app does not use it.
+1. In Supabase, create a project. `vercel.json` runs the app in Seoul (`icn1`), next to this demo's database; change it if yours is elsewhere. Turn its Data API off; the app does not use it.
 2. In Vercel, import this repository and add two environment variables: `STAYDESK_DATABASE_URL`, the *transaction pooler* connection string, and `CRON_SECRET`, a random string of at least 16 characters.
 3. Deploy. The first visitor creates the tables.
 
